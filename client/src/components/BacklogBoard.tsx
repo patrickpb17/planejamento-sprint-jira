@@ -1,0 +1,588 @@
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { getBacklog, saveBacklogOrder, saveSelection, saveHoursPerPf, savePlannedPoints, ApiError } from '../api/client.js';
+import { reorderByDrop } from '../backlogOrdering.js';
+import { computeTotals } from '../totals.js';
+import { columnGroup, getColumn, isFixedOrderColumn, isPlannedColumn, sortByLegalDeadline, type BacklogColumn } from '../columns.js';
+import { formatPf } from '../format.js';
+import type { BacklogItem, SprintOption } from '../types.js';
+import type { Theme } from '../App.js';
+import TopBar from './TopBar.js';
+import BacklogCard from './BacklogCard.js';
+
+type LoadState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'loaded' };
+
+function selectedKeySet(items: BacklogItem[]): Set<string> {
+  return new Set(items.filter((i) => i.selected).map((i) => i.key));
+}
+
+export default function BacklogBoard({
+  sprints,
+  onChangeSprint,
+  onOpenSettings,
+  theme,
+  onToggleTheme,
+}: {
+  sprints: SprintOption[];
+  onChangeSprint: () => void;
+  onOpenSettings: () => void;
+  theme: Theme;
+  onToggleTheme: () => void;
+}) {
+  const [state, setState] = useState<LoadState>({ status: 'loading' });
+  const [scopeId, setScopeId] = useState<string | null>(null);
+  const [items, setItems] = useState<BacklogItem[] | null>(null);
+  // Marcação ainda não confirmada — só vira `item.selected` (e move a story pra coluna de Exigência
+  // legal/Melhoria, ou de volta pro Backlog) ao clicar em "Confirmar".
+  const [pendingKeys, setPendingKeys] = useState<Set<string>>(new Set());
+  const [hoursPerPf, setHoursPerPf] = useState<number>(4);
+  const [hoursPerPfText, setHoursPerPfText] = useState('4');
+  const [plannedPoints, setPlannedPoints] = useState<number | null>(null);
+  const [plannedPointsText, setPlannedPointsText] = useState('');
+  const draggedKeyRef = useRef<string | null>(null);
+  const [dragOverKey, setDragOverKey] = useState<string | null>(null);
+
+  const sprintIdsKey = sprints
+    .map((s) => s.id)
+    .slice()
+    .sort()
+    .join(',');
+
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sprintIdsKey]);
+
+  function load() {
+    setState({ status: 'loading' });
+    getBacklog(sprints.map((s) => s.id))
+      .then((data) => {
+        setState({ status: 'loaded' });
+        setScopeId(data.scopeId);
+        setItems(data.items);
+        setPendingKeys(selectedKeySet(data.items));
+        setHoursPerPf(data.hoursPerPf);
+        setHoursPerPfText(formatPf(data.hoursPerPf));
+        setPlannedPoints(data.plannedPoints);
+        setPlannedPointsText(data.plannedPoints === null ? '' : formatPf(data.plannedPoints));
+      })
+      .catch((err) => setState({ status: 'error', message: err instanceof ApiError ? err.message : 'Erro ao buscar o backlog.' }));
+  }
+
+  /** Arrastar um card: dentro da mesma coluna reordena (exceto Exigência legal, sempre por prazo);
+   * pra outra coluna do mesmo grupo (backlog <-> planejado), move e já salva na hora, sem precisar de
+   * Confirmar. Não dá pra arrastar entre grupos diferentes — isso vem do Jira. */
+  function handleDrop(column: BacklogColumn, targetKey: string | null) {
+    const draggedKey = draggedKeyRef.current;
+    draggedKeyRef.current = null;
+    setDragOverKey(null);
+    if (!draggedKey || !items || !scopeId) return;
+
+    const dragged = items.find((i) => i.key === draggedKey);
+    if (!dragged) return;
+    const draggedColumn = getColumn(dragged);
+
+    if (draggedColumn === column) {
+      if (!targetKey || targetKey === draggedKey || isFixedOrderColumn(column)) return;
+      const next = reorderByDrop(items, draggedKey, targetKey);
+      setItems(next);
+      saveBacklogOrder(
+        scopeId,
+        next.map((i) => i.key),
+      ).catch(() => {
+        /* otimista: uma falha ao salvar não desfaz a reordenação local; a próxima reordenação tenta salvar de novo */
+      });
+      return;
+    }
+
+    if (columnGroup(column) !== dragged.group) return;
+    const newSelected = isPlannedColumn(column);
+    if (dragged.selected === newSelected) return;
+
+    setItems(items.map((i) => (i.key === draggedKey ? { ...i, selected: newSelected } : i)));
+    setPendingKeys((current) => {
+      const next = new Set(current);
+      if (newSelected) next.add(draggedKey);
+      else next.delete(draggedKey);
+      return next;
+    });
+    saveSelection(scopeId, draggedKey, newSelected).catch(() => {
+      /* otimista: uma falha ao salvar não desfaz a mudança local */
+    });
+  }
+
+  function handleTogglePending(key: string) {
+    setPendingKeys((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  /** Marca ou desmarca de uma vez todas as stories de uma coluna — seleção em massa. */
+  function handleToggleAllPending(keys: string[], select: boolean) {
+    setPendingKeys((current) => {
+      const next = new Set(current);
+      for (const key of keys) {
+        if (select) next.add(key);
+        else next.delete(key);
+      }
+      return next;
+    });
+  }
+
+  function handleConfirm() {
+    if (!items || !scopeId) return;
+    const confirmedBefore = selectedKeySet(items);
+    const changedKeys = items
+      .map((i) => i.key)
+      .filter((key) => confirmedBefore.has(key) !== pendingKeys.has(key));
+    if (changedKeys.length === 0) return;
+
+    setItems(items.map((i) => (pendingKeys.has(i.key) !== i.selected ? { ...i, selected: pendingKeys.has(i.key) } : i)));
+    for (const key of changedKeys) {
+      saveSelection(scopeId, key, pendingKeys.has(key)).catch(() => {
+        /* otimista: uma falha ao salvar não desfaz a confirmação local */
+      });
+    }
+  }
+
+  function commitHoursPerPf() {
+    if (!scopeId) return;
+    const parsed = Number(hoursPerPfText.trim().replace(',', '.'));
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      setHoursPerPfText(formatPf(hoursPerPf));
+      return;
+    }
+    setHoursPerPf(parsed);
+    setHoursPerPfText(formatPf(parsed));
+    saveHoursPerPf(scopeId, parsed).catch(() => {
+      /* otimista: uma falha ao salvar não desfaz o valor local */
+    });
+  }
+
+  function commitPlannedPoints() {
+    if (!scopeId) return;
+    const trimmed = plannedPointsText.trim();
+    if (trimmed === '') {
+      setPlannedPoints(null);
+      return;
+    }
+    const parsed = Number(trimmed.replace(',', '.'));
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      setPlannedPointsText(plannedPoints === null ? '' : formatPf(plannedPoints));
+      return;
+    }
+    setPlannedPoints(parsed);
+    setPlannedPointsText(formatPf(parsed));
+    savePlannedPoints(scopeId, parsed).catch(() => {
+      /* otimista: uma falha ao salvar não desfaz o valor local */
+    });
+  }
+
+  // Os KPIs e o plano calculam ao vivo a partir do que está marcado agora (pendingKeys), mesmo antes
+  // de confirmar — só o lugar de cada card na tela (Backlog vs Exigência legal/Melhoria) espera o Confirmar.
+  const itemsForTotals = useMemo(
+    () => (items ?? []).map((i) => ({ ...i, selected: pendingKeys.has(i.key) })),
+    [items, pendingKeys],
+  );
+  const totals = useMemo(() => computeTotals(itemsForTotals, hoursPerPf), [itemsForTotals, hoursPerPf]);
+  const title = sprints.map((s) => s.name).join(' + ');
+  const showSprintTag = sprints.length > 1;
+
+  const hasPendingChanges = useMemo(() => {
+    if (!items) return false;
+    const confirmed = selectedKeySet(items);
+    return items.some((i) => confirmed.has(i.key) !== pendingKeys.has(i.key));
+  }, [items, pendingKeys]);
+
+  if (state.status === 'loading') {
+    return <CenteredMessage text="Buscando o backlog no Jira..." />;
+  }
+
+  if (state.status === 'error') {
+    return (
+      <div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
+        <TopBar title={title} theme={theme} onToggleTheme={onToggleTheme} onOpenSettings={onOpenSettings} />
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
+          <p style={{ color: 'var(--status-critical)', fontSize: 14 }}>{state.message}</p>
+          <button type="button" onClick={load} style={retryButtonStyle}>
+            Tentar de novo
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const columns: Record<BacklogColumn, BacklogItem[]> = {
+    'backlog-legislacao': [],
+    'planejado-legislacao': [],
+    'backlog-melhoria': [],
+    'planejado-melhoria': [],
+  };
+  for (const item of items ?? []) columns[getColumn(item)].push(item);
+  columns['backlog-legislacao'] = sortByLegalDeadline(columns['backlog-legislacao']);
+  columns['planejado-legislacao'] = sortByLegalDeadline(columns['planejado-legislacao']);
+
+  const plannedDiff = plannedPoints === null ? null : totals.plan.totalPf - plannedPoints;
+
+  return (
+    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
+      <TopBar
+        title={title}
+        theme={theme}
+        onToggleTheme={onToggleTheme}
+        onOpenSettings={onOpenSettings}
+        right={
+          <>
+            <button type="button" onClick={onChangeSprint} style={textButtonStyle}>
+              Trocar sprint
+            </button>
+            <button type="button" onClick={load} style={textButtonStyle}>
+              Atualizar
+            </button>
+            <button type="button" onClick={handleConfirm} disabled={!hasPendingChanges} style={confirmButtonStyle(hasPendingChanges)}>
+              Confirmar
+            </button>
+          </>
+        }
+      />
+
+      <div
+        style={{
+          display: 'flex',
+          gap: 16,
+          padding: '14px 24px',
+          borderBottom: '1px solid var(--border)',
+          flexWrap: 'wrap',
+          alignItems: 'flex-end',
+        }}
+      >
+        <Kpi label="Total de stories" value={String(totals.totalStories)} />
+        <Kpi
+          label="PF estimado (total, do Jira)"
+          value={formatPf(totals.totalPf)}
+          hint={
+            totals.estimatedStories < totals.totalStories
+              ? `${totals.totalStories - totals.estimatedStories} sem estimativa`
+              : undefined
+          }
+        />
+        <Kpi
+          label="⚖️ Exigência legal"
+          value={`${totals.byGroup.legislacao.count} stories · ${formatPf(totals.byGroup.legislacao.totalPf)} PF`}
+        />
+        <Kpi
+          label="🔧 Melhoria"
+          value={`${totals.byGroup.melhoria.count} stories · ${formatPf(totals.byGroup.melhoria.totalPf)} PF`}
+        />
+
+        <LabeledInput label="Horas por PF" value={hoursPerPfText} onChange={setHoursPerPfText} onCommit={commitHoursPerPf} />
+        <LabeledInput
+          label="Pontos planejados"
+          value={plannedPointsText}
+          onChange={setPlannedPointsText}
+          onCommit={commitPlannedPoints}
+          placeholder="definir"
+        />
+
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 4,
+            padding: '6px 14px',
+            borderRadius: 10,
+            background: 'var(--surface-2)',
+            minWidth: 260,
+          }}
+        >
+          <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+            ✅ Plano da sprint (marcadas){hasPendingChanges ? ' · não confirmado' : ''}
+          </span>
+          <span className="tabular-nums" style={{ fontSize: 16, fontWeight: 700 }}>
+            {totals.plan.count} stories · {formatPf(totals.plan.totalPf)} PF · {formatPf(totals.plan.totalHours)} h
+          </span>
+          {plannedPoints !== null && (
+            <PlannedProgress selectedPf={totals.plan.totalPf} plannedPoints={plannedPoints} diff={plannedDiff!} />
+          )}
+        </div>
+      </div>
+
+      <div style={{ flex: 1, overflow: 'auto', padding: 24, display: 'flex', gap: 24 }}>
+        <Column
+          column="backlog-legislacao"
+          title="⚖️ Sprint Backlog Exigência Legal"
+          subtitle="Ordenadas pelo prazo mais próximo primeiro — arraste pro Planejado, ou marque e confirme"
+          items={columns['backlog-legislacao']}
+          pendingKeys={pendingKeys}
+          showSprintTag={showSprintTag}
+          draggedKeyRef={draggedKeyRef}
+          dragOverKey={dragOverKey}
+          setDragOverKey={setDragOverKey}
+          onDrop={handleDrop}
+          onTogglePending={handleTogglePending}
+          onToggleAllPending={handleToggleAllPending}
+        />
+        <Column
+          column="backlog-melhoria"
+          title="🔧 Sprint Backlog Melhoria"
+          subtitle="Arraste pra reordenar, ou pro Planejado — ou marque e confirme"
+          items={columns['backlog-melhoria']}
+          pendingKeys={pendingKeys}
+          showSprintTag={showSprintTag}
+          draggedKeyRef={draggedKeyRef}
+          dragOverKey={dragOverKey}
+          setDragOverKey={setDragOverKey}
+          onDrop={handleDrop}
+          onTogglePending={handleTogglePending}
+          onToggleAllPending={handleToggleAllPending}
+        />
+        <Column
+          column="planejado-legislacao"
+          title="✅ Exigência Legal Planejado"
+          subtitle="Ordenadas pelo prazo mais próximo primeiro — arraste de volta pro Backlog, ou desmarque e confirme"
+          items={columns['planejado-legislacao']}
+          pendingKeys={pendingKeys}
+          showSprintTag={showSprintTag}
+          draggedKeyRef={draggedKeyRef}
+          dragOverKey={dragOverKey}
+          setDragOverKey={setDragOverKey}
+          onDrop={handleDrop}
+          onTogglePending={handleTogglePending}
+          onToggleAllPending={handleToggleAllPending}
+        />
+        <Column
+          column="planejado-melhoria"
+          title="✅ Melhoria Planejado"
+          subtitle="Arraste pra reordenar, ou de volta pro Backlog — ou desmarque e confirme"
+          items={columns['planejado-melhoria']}
+          pendingKeys={pendingKeys}
+          showSprintTag={showSprintTag}
+          draggedKeyRef={draggedKeyRef}
+          dragOverKey={dragOverKey}
+          setDragOverKey={setDragOverKey}
+          onDrop={handleDrop}
+          onTogglePending={handleTogglePending}
+          onToggleAllPending={handleToggleAllPending}
+        />
+      </div>
+    </div>
+  );
+}
+
+function PlannedProgress({ selectedPf, plannedPoints, diff }: { selectedPf: number; plannedPoints: number; diff: number }) {
+  const percent = plannedPoints > 0 ? Math.min(100, (selectedPf / plannedPoints) * 100) : selectedPf > 0 ? 100 : 0;
+  const over = diff > 0;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <div style={{ height: 6, borderRadius: 999, background: 'var(--baseline)', overflow: 'hidden' }}>
+        <div
+          style={{
+            height: '100%',
+            width: `${percent}%`,
+            background: over ? 'var(--status-critical)' : 'var(--status-good)',
+          }}
+        />
+      </div>
+      <span className="tabular-nums" style={{ fontSize: 11.5, color: over ? 'var(--status-critical)' : 'var(--text-muted)' }}>
+        {formatPf(selectedPf)} / {formatPf(plannedPoints)} PF planejados
+        {diff !== 0 ? ` (${over ? '+' : ''}${formatPf(diff)})` : ''}
+      </span>
+    </div>
+  );
+}
+
+function LabeledInput({
+  label,
+  value,
+  onChange,
+  onCommit,
+  placeholder,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  onCommit: () => void;
+  placeholder?: string;
+}) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+      <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{label}</span>
+      <input
+        className="tabular-nums"
+        type="text"
+        inputMode="decimal"
+        value={value}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+        onBlur={onCommit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+        }}
+        style={{
+          width: 90,
+          padding: '5px 8px',
+          borderRadius: 8,
+          border: '1px solid var(--baseline)',
+          background: 'var(--page-plane)',
+          color: 'var(--text-primary)',
+          fontSize: 14,
+          fontWeight: 700,
+        }}
+      />
+    </div>
+  );
+}
+
+function Column({
+  column,
+  title,
+  subtitle,
+  items,
+  pendingKeys,
+  showSprintTag,
+  draggedKeyRef,
+  dragOverKey,
+  setDragOverKey,
+  onDrop,
+  onTogglePending,
+  onToggleAllPending,
+}: {
+  column: BacklogColumn;
+  title: string;
+  subtitle: string;
+  items: BacklogItem[];
+  pendingKeys: Set<string>;
+  showSprintTag: boolean;
+  draggedKeyRef: React.MutableRefObject<string | null>;
+  dragOverKey: string | null;
+  setDragOverKey: Dispatch<SetStateAction<string | null>>;
+  onDrop: (column: BacklogColumn, targetKey: string | null) => void;
+  onTogglePending: (key: string) => void;
+  onToggleAllPending: (keys: string[], select: boolean) => void;
+}) {
+  const allChecked = items.length > 0 && items.every((i) => pendingKeys.has(i.key));
+  const fixedOrder = isFixedOrderColumn(column);
+
+  return (
+    <div style={{ flex: 1, minWidth: 300, display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <h2 style={{ fontSize: 15, margin: 0 }}>{title}</h2>
+          {items.length > 0 && (
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
+                fontSize: 11.5,
+                color: 'var(--text-muted)',
+                cursor: 'pointer',
+              }}
+              title="Marcar/desmarcar todas as stories desta coluna"
+            >
+              <input
+                type="checkbox"
+                checked={allChecked}
+                onChange={() =>
+                  onToggleAllPending(
+                    items.map((i) => i.key),
+                    !allChecked,
+                  )
+                }
+                style={{ cursor: 'pointer' }}
+              />
+              Selecionar todos
+            </label>
+          )}
+        </div>
+        <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '4px 0 0' }}>{subtitle}</p>
+      </div>
+      <div
+        style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 8, minHeight: 60 }}
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          onDrop(column, null);
+        }}
+      >
+        {items.length === 0 && <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>Nenhuma story aqui.</p>}
+        {items.map((item, index) => (
+          <BacklogCard
+            key={item.key}
+            item={item}
+            rank={index + 1}
+            checked={pendingKeys.has(item.key)}
+            showSprintTag={showSprintTag}
+            fixedOrder={fixedOrder}
+            isDragOver={dragOverKey === item.key}
+            onDragStart={() => {
+              draggedKeyRef.current = item.key;
+            }}
+            onDragEnter={() => setDragOverKey(item.key)}
+            onDragLeave={() => setDragOverKey((current) => (current === item.key ? null : current))}
+            onDragEnd={() => setDragOverKey(null)}
+            onDrop={() => onDrop(column, item.key)}
+            onToggleSelected={() => onTogglePending(item.key)}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Kpi({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 140 }}>
+      <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{label}</span>
+      <span className="tabular-nums" style={{ fontSize: 16, fontWeight: 700 }}>
+        {value}
+      </span>
+      {hint && <span style={{ fontSize: 11, color: 'var(--status-warning)' }}>{hint}</span>}
+    </div>
+  );
+}
+
+function CenteredMessage({ text }: { text: string }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', color: 'var(--text-secondary)', fontSize: 14 }}>
+      {text}
+    </div>
+  );
+}
+
+const textButtonStyle: React.CSSProperties = {
+  padding: '7px 12px',
+  borderRadius: 8,
+  border: '1px solid var(--baseline)',
+  background: 'var(--surface-1)',
+  color: 'var(--text-primary)',
+  fontSize: 13,
+  fontWeight: 600,
+  cursor: 'pointer',
+};
+
+function confirmButtonStyle(enabled: boolean): React.CSSProperties {
+  return {
+    padding: '7px 12px',
+    borderRadius: 8,
+    border: 'none',
+    background: 'var(--series-impl)',
+    color: '#fff',
+    fontSize: 13,
+    fontWeight: 700,
+    cursor: enabled ? 'pointer' : 'default',
+    opacity: enabled ? 1 : 0.5,
+  };
+}
+
+const retryButtonStyle: React.CSSProperties = {
+  padding: '8px 14px',
+  borderRadius: 8,
+  border: '1px solid var(--baseline)',
+  background: 'var(--surface-1)',
+  color: 'var(--text-primary)',
+  fontSize: 13,
+  cursor: 'pointer',
+};

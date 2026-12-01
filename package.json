@@ -1,0 +1,18 @@
+{
+  "name": "planejamento-sprint-jira",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Painel de planejamento/backlog de sprint do Jira, alimentado via MCP jira-desenv",
+  "scripts": {
+    "dev": "concurrently --raw \"cd server && npx tsx watch src/index.ts\" \"cd client && npx vite\"",
+    "test": "npm run test --workspace server && npm run test --workspace client",
+    "install:all": "npm install"
+  },
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}

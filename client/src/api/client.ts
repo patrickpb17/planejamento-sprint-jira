@@ -1,0 +1,75 @@
+import type { BacklogResponse, SprintOption } from '../types.js';
+
+export class ApiError extends Error {}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`/api${path}`, {
+    headers: { 'Content-Type': 'application/json' },
+    ...init,
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new ApiError(body?.error ?? `Erro ${res.status} ao chamar ${path}`);
+  }
+  return body as T;
+}
+
+export interface AppConfig {
+  vertical: string | null;
+  jiraUsername: string | null;
+  jiraPasswordSet: boolean;
+}
+
+export interface SaveConfigInput {
+  vertical: string;
+  jiraUsername: string;
+  /** Em branco na edição mantém a senha já salva. */
+  jiraPassword: string;
+}
+
+export function getConfig(): Promise<AppConfig> {
+  return request<AppConfig>('/config');
+}
+
+export function saveConfig(input: SaveConfigInput): Promise<AppConfig> {
+  return request<AppConfig>('/config', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export function getSprints(): Promise<{ sprints: SprintOption[] }> {
+  return request<{ sprints: SprintOption[] }>('/sprints');
+}
+
+/** `sprintIds` com mais de um id unifica várias sprints num backlog só. */
+export function getBacklog(sprintIds: string[]): Promise<BacklogResponse> {
+  const params = new URLSearchParams();
+  for (const id of sprintIds) params.append('sprintId', id);
+  return request<BacklogResponse>(`/backlog?${params.toString()}`);
+}
+
+export function saveBacklogOrder(scopeId: string, orderedKeys: string[]): Promise<{ ok: true }> {
+  return request<{ ok: true }>(`/backlog/${encodeURIComponent(scopeId)}/order`, {
+    method: 'POST',
+    body: JSON.stringify({ orderedKeys }),
+  });
+}
+
+export function saveSelection(scopeId: string, key: string, selected: boolean): Promise<{ ok: true }> {
+  return request<{ ok: true }>(`/backlog/${encodeURIComponent(scopeId)}/selection`, {
+    method: 'POST',
+    body: JSON.stringify({ key, selected }),
+  });
+}
+
+export function saveHoursPerPf(scopeId: string, hoursPerPf: number): Promise<{ ok: true; hoursPerPf: number }> {
+  return request<{ ok: true; hoursPerPf: number }>(`/backlog/${encodeURIComponent(scopeId)}/hours-per-pf`, {
+    method: 'POST',
+    body: JSON.stringify({ hoursPerPf }),
+  });
+}
+
+export function savePlannedPoints(scopeId: string, plannedPoints: number): Promise<{ ok: true; plannedPoints: number }> {
+  return request<{ ok: true; plannedPoints: number }>(`/backlog/${encodeURIComponent(scopeId)}/planned-points`, {
+    method: 'POST',
+    body: JSON.stringify({ plannedPoints }),
+  });
+}
