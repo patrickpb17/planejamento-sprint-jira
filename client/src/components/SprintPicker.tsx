@@ -96,7 +96,7 @@ export default function SprintPicker({
                     <span style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                       <span style={{ fontWeight: 600 }}>{sprint.name}</span>
                       <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                        {STATE_LABEL[sprint.state] ?? sprint.state} · início {sprint.startDate}
+                        {STATE_LABEL[sprint.state] ?? sprint.state} · início {sprint.startDate} · fim {sprint.endDate}
                       </span>
                     </span>
                   </label>

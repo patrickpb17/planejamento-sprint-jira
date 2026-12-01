@@ -54,3 +54,43 @@ export interface BacklogResponse {
   hoursPerPf: number;
   plannedPoints: number | null;
 }
+
+export interface CapacityConfig {
+  hoursPerDay: number;
+  hoursPerPointCoding: number;
+  hoursPerPointTest: number;
+  /** Fração (0 a 1). */
+  incidentsPercent: number;
+  /** Fração (0 a 1). */
+  reworkPercent: number;
+  codingMembers: string[];
+  testingMembers: string[];
+}
+
+export interface CapacityMember {
+  name: string;
+  /** Um valor por dia de `TeamCapacityResponse.workingDays`. */
+  days: boolean[];
+}
+
+export interface RoleCapacity {
+  daysAllocated: number;
+  hours: number;
+  planningHours: number;
+  reviewHours: number;
+  retroHours: number;
+  availableHours: number;
+  points: number;
+  adjustedPoints: number;
+  members: CapacityMember[];
+}
+
+export interface TeamCapacityResponse {
+  workingDays: string[];
+  config: CapacityConfig;
+  coding: RoleCapacity;
+  testing: RoleCapacity;
+  testHoursSurplus: number;
+  testPointsConverted: number;
+  totalPoints: number;
+}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import { getBacklog, saveBacklogOrder, saveSelection, saveHoursPerPf, savePlannedPoints, ApiError } from '../api/client.js';
+import { getBacklog, saveBacklogOrder, saveSelection, saveStoryPoints, savePlannedPoints, ApiError } from '../api/client.js';
 import { reorderByDrop } from '../backlogOrdering.js';
 import { computeTotals } from '../totals.js';
 import { columnGroup, getColumn, isFixedOrderColumn, isPlannedColumn, sortByLegalDeadline, type BacklogColumn } from '../columns.js';
@@ -8,6 +8,7 @@ import type { BacklogItem, SprintOption } from '../types.js';
 import type { Theme } from '../App.js';
 import TopBar from './TopBar.js';
 import BacklogCard from './BacklogCard.js';
+import TeamCapacityScreen from './TeamCapacityScreen.js';
 
 type LoadState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'loaded' };
 
@@ -35,11 +36,11 @@ export default function BacklogBoard({
   // legal/Melhoria, ou de volta pro Backlog) ao clicar em "Confirmar".
   const [pendingKeys, setPendingKeys] = useState<Set<string>>(new Set());
   const [hoursPerPf, setHoursPerPf] = useState<number>(4);
-  const [hoursPerPfText, setHoursPerPfText] = useState('4');
   const [plannedPoints, setPlannedPoints] = useState<number | null>(null);
   const [plannedPointsText, setPlannedPointsText] = useState('');
   const draggedKeyRef = useRef<string | null>(null);
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
+  const [showCapacity, setShowCapacity] = useState(false);
 
   const sprintIdsKey = sprints
     .map((s) => s.id)
@@ -61,7 +62,6 @@ export default function BacklogBoard({
         setItems(data.items);
         setPendingKeys(selectedKeySet(data.items));
         setHoursPerPf(data.hoursPerPf);
-        setHoursPerPfText(formatPf(data.hoursPerPf));
         setPlannedPoints(data.plannedPoints);
         setPlannedPointsText(data.plannedPoints === null ? '' : formatPf(data.plannedPoints));
       })
@@ -131,6 +131,16 @@ export default function BacklogBoard({
     });
   }
 
+  /** Edita o PF de uma story: atualiza na tela na hora e grava direto no Jira (campo Story Points
+   * da issue) — sem passar pelo estado local de planejamento, já que PF é um dado do próprio Jira. */
+  function handleEditStoryPoints(key: string, storyPoints: number) {
+    if (!items) return;
+    setItems(items.map((i) => (i.key === key ? { ...i, storyPoints } : i)));
+    saveStoryPoints(key, storyPoints).catch(() => {
+      /* otimista: uma falha ao salvar não desfaz o valor local; o Atualizar traz o valor real do Jira de novo */
+    });
+  }
+
   function handleConfirm() {
     if (!items || !scopeId) return;
     const confirmedBefore = selectedKeySet(items);
@@ -145,20 +155,6 @@ export default function BacklogBoard({
         /* otimista: uma falha ao salvar não desfaz a confirmação local */
       });
     }
-  }
-
-  function commitHoursPerPf() {
-    if (!scopeId) return;
-    const parsed = Number(hoursPerPfText.trim().replace(',', '.'));
-    if (!Number.isFinite(parsed) || parsed <= 0) {
-      setHoursPerPfText(formatPf(hoursPerPf));
-      return;
-    }
-    setHoursPerPf(parsed);
-    setHoursPerPfText(formatPf(parsed));
-    saveHoursPerPf(scopeId, parsed).catch(() => {
-      /* otimista: uma falha ao salvar não desfaz o valor local */
-    });
   }
 
   function commitPlannedPoints() {
@@ -241,6 +237,9 @@ export default function BacklogBoard({
             <button type="button" onClick={load} style={textButtonStyle}>
               Atualizar
             </button>
+            <button type="button" onClick={() => setShowCapacity(true)} style={textButtonStyle}>
+              👥 Capacidade do Time
+            </button>
             <button type="button" onClick={handleConfirm} disabled={!hasPendingChanges} style={confirmButtonStyle(hasPendingChanges)}>
               Confirmar
             </button>
@@ -277,7 +276,6 @@ export default function BacklogBoard({
           value={`${totals.byGroup.melhoria.count} stories · ${formatPf(totals.byGroup.melhoria.totalPf)} PF`}
         />
 
-        <LabeledInput label="Horas por PF" value={hoursPerPfText} onChange={setHoursPerPfText} onCommit={commitHoursPerPf} />
         <LabeledInput
           label="Pontos planejados"
           value={plannedPointsText}
@@ -301,7 +299,7 @@ export default function BacklogBoard({
             ✅ Plano da sprint (marcadas){hasPendingChanges ? ' · não confirmado' : ''}
           </span>
           <span className="tabular-nums" style={{ fontSize: 16, fontWeight: 700 }}>
-            {totals.plan.count} stories · {formatPf(totals.plan.totalPf)} PF · {formatPf(totals.plan.totalHours)} h
+            {totals.plan.count} stories · {formatPf(totals.plan.totalPf)} PF
           </span>
           {plannedPoints !== null && (
             <PlannedProgress selectedPf={totals.plan.totalPf} plannedPoints={plannedPoints} diff={plannedDiff!} />
@@ -323,6 +321,7 @@ export default function BacklogBoard({
           onDrop={handleDrop}
           onTogglePending={handleTogglePending}
           onToggleAllPending={handleToggleAllPending}
+          onEditStoryPoints={handleEditStoryPoints}
         />
         <Column
           column="backlog-melhoria"
@@ -337,6 +336,7 @@ export default function BacklogBoard({
           onDrop={handleDrop}
           onTogglePending={handleTogglePending}
           onToggleAllPending={handleToggleAllPending}
+          onEditStoryPoints={handleEditStoryPoints}
         />
         <Column
           column="planejado-legislacao"
@@ -351,6 +351,7 @@ export default function BacklogBoard({
           onDrop={handleDrop}
           onTogglePending={handleTogglePending}
           onToggleAllPending={handleToggleAllPending}
+          onEditStoryPoints={handleEditStoryPoints}
         />
         <Column
           column="planejado-melhoria"
@@ -365,8 +366,22 @@ export default function BacklogBoard({
           onDrop={handleDrop}
           onTogglePending={handleTogglePending}
           onToggleAllPending={handleToggleAllPending}
+          onEditStoryPoints={handleEditStoryPoints}
         />
       </div>
+
+      {showCapacity && scopeId && (
+        <TeamCapacityScreen
+          scopeId={scopeId}
+          sprints={sprints}
+          onClose={() => setShowCapacity(false)}
+          onApplyPlannedPoints={(points) => {
+            setPlannedPoints(points);
+            setPlannedPointsText(formatPf(points));
+            setShowCapacity(false);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -448,6 +463,7 @@ function Column({
   onDrop,
   onTogglePending,
   onToggleAllPending,
+  onEditStoryPoints,
 }: {
   column: BacklogColumn;
   title: string;
@@ -461,6 +477,7 @@ function Column({
   onDrop: (column: BacklogColumn, targetKey: string | null) => void;
   onTogglePending: (key: string) => void;
   onToggleAllPending: (keys: string[], select: boolean) => void;
+  onEditStoryPoints: (key: string, storyPoints: number) => void;
 }) {
   const allChecked = items.length > 0 && items.every((i) => pendingKeys.has(i.key));
   const fixedOrder = isFixedOrderColumn(column);
@@ -525,6 +542,7 @@ function Column({
             onDragEnd={() => setDragOverKey(null)}
             onDrop={() => onDrop(column, item.key)}
             onToggleSelected={() => onTogglePending(item.key)}
+            onEditStoryPoints={(storyPoints) => onEditStoryPoints(item.key, storyPoints)}
           />
         ))}
       </div>

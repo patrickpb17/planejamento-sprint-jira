@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { BacklogItem } from '../types.js';
 import { formatPf, formatDateBr } from '../format.js';
 
@@ -21,6 +22,7 @@ export default function BacklogCard({
   onDragEnd,
   onDrop,
   onToggleSelected,
+  onEditStoryPoints,
 }: {
   item: BacklogItem;
   rank: number;
@@ -39,6 +41,8 @@ export default function BacklogCard({
   onDragEnd: () => void;
   onDrop: () => void;
   onToggleSelected: () => void;
+  /** Edita o PF direto no Jira (campo Story Points da issue). */
+  onEditStoryPoints: (storyPoints: number) => void;
 }) {
   const statusColor = STATUS_CATEGORY_COLOR[item.statusCategory] ?? 'var(--text-muted)';
 
@@ -127,21 +131,7 @@ export default function BacklogCard({
           </div>
           <span style={{ fontSize: 13.5, color: 'var(--text-primary)' }}>{item.summary}</span>
         </div>
-        <span
-          className="tabular-nums"
-          style={{
-            flexShrink: 0,
-            padding: '3px 8px',
-            borderRadius: 999,
-            background: item.storyPoints === null ? 'var(--surface-2)' : 'var(--series-impl)',
-            color: item.storyPoints === null ? 'var(--text-muted)' : '#fff',
-            fontSize: 12,
-            fontWeight: 700,
-          }}
-          title="Pontos de função (PF) estimados no Jira"
-        >
-          {item.storyPoints === null ? 'sem PF' : `${formatPf(item.storyPoints)} PF`}
-        </span>
+        <StoryPointsBadge value={item.storyPoints} onSave={onEditStoryPoints} />
       </div>
 
       {item.legalRequirement && (
@@ -171,5 +161,78 @@ export default function BacklogCard({
         </div>
       )}
     </div>
+  );
+}
+
+/** PF clicável: um clique troca pra um campo numérico; Enter/perder o foco salva (e grava o PF
+ * direto no Jira, via `onSave`) — Esc cancela sem salvar. */
+function StoryPointsBadge({ value, onSave }: { value: number | null; onSave: (value: number) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value === null ? '' : formatPf(value));
+
+  function commit() {
+    setEditing(false);
+    const parsed = Number(draft.trim().replace(',', '.'));
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      setDraft(value === null ? '' : formatPf(value));
+      return;
+    }
+    if (value !== null && parsed === value) return;
+    onSave(parsed);
+  }
+
+  if (editing) {
+    return (
+      <input
+        autoFocus
+        type="text"
+        inputMode="decimal"
+        className="tabular-nums"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+          if (e.key === 'Escape') {
+            setDraft(value === null ? '' : formatPf(value));
+            setEditing(false);
+          }
+        }}
+        style={{
+          flexShrink: 0,
+          width: 56,
+          padding: '2px 6px',
+          borderRadius: 999,
+          border: '1px solid var(--series-impl)',
+          background: 'var(--surface-1)',
+          color: 'var(--text-primary)',
+          fontSize: 12,
+          fontWeight: 700,
+          textAlign: 'center',
+        }}
+      />
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => setEditing(true)}
+      title="Clique pra editar o PF — grava direto no Jira"
+      className="tabular-nums"
+      style={{
+        flexShrink: 0,
+        padding: '3px 8px',
+        borderRadius: 999,
+        border: 'none',
+        background: value === null ? 'var(--surface-2)' : 'var(--series-impl)',
+        color: value === null ? 'var(--text-muted)' : '#fff',
+        fontSize: 12,
+        fontWeight: 700,
+        cursor: 'pointer',
+      }}
+    >
+      {value === null ? 'sem PF' : `${formatPf(value)} PF`}
+    </button>
   );
 }

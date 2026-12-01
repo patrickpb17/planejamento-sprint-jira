@@ -3,6 +3,9 @@ node_modules/
 config.json
 priority-order.json
 planning-state.json
+team-capacity-config.json
+team-capacity-overrides.json
+absence-events.json
 dist/
 *.log
 *.tsbuildinfo

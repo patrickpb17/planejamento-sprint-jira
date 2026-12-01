@@ -6,12 +6,16 @@ import cors from 'cors';
 import { configRouter } from './routes/config.js';
 import { sprintsRouter } from './routes/sprints.js';
 import { backlogRouter } from './routes/backlog.js';
+import { capacityRouter } from './routes/capacity.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, '../..');
 const CONFIG_PATH = resolve(REPO_ROOT, 'config.json');
 const PRIORITY_STATE_PATH = resolve(REPO_ROOT, 'priority-order.json');
 const PLANNING_STATE_PATH = resolve(REPO_ROOT, 'planning-state.json');
+const CAPACITY_CONFIG_PATH = resolve(REPO_ROOT, 'team-capacity-config.json');
+const CAPACITY_OVERRIDES_PATH = resolve(REPO_ROOT, 'team-capacity-overrides.json');
+const ABSENCE_SNAPSHOT_PATH = resolve(REPO_ROOT, 'absence-events.json');
 
 dotenv.config({ path: resolve(REPO_ROOT, '.env') });
 
@@ -30,6 +34,7 @@ app.use(express.json());
 app.use('/api', configRouter(CONFIG_PATH));
 app.use('/api', sprintsRouter(CONFIG_PATH));
 app.use('/api', backlogRouter(CONFIG_PATH, PRIORITY_STATE_PATH, PLANNING_STATE_PATH));
+app.use('/api', capacityRouter(CAPACITY_CONFIG_PATH, CAPACITY_OVERRIDES_PATH, ABSENCE_SNAPSHOT_PATH));
 
 const port = Number(process.env.PORT ?? 3002);
 const server = app.listen(port, () => {

@@ -1,4 +1,4 @@
-import type { BacklogResponse, SprintOption } from '../types.js';
+import type { BacklogResponse, CapacityConfig, SprintOption, TeamCapacityResponse } from '../types.js';
 
 export class ApiError extends Error {}
 
@@ -71,5 +71,40 @@ export function savePlannedPoints(scopeId: string, plannedPoints: number): Promi
   return request<{ ok: true; plannedPoints: number }>(`/backlog/${encodeURIComponent(scopeId)}/planned-points`, {
     method: 'POST',
     body: JSON.stringify({ plannedPoints }),
+  });
+}
+
+export function getCapacityConfig(): Promise<CapacityConfig> {
+  return request<CapacityConfig>('/team-capacity/config');
+}
+
+export function saveCapacityConfig(input: Partial<CapacityConfig>): Promise<CapacityConfig> {
+  return request<CapacityConfig>('/team-capacity/config', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export function computeTeamCapacity(scopeId: string, startDate: string, endDate: string): Promise<TeamCapacityResponse> {
+  return request<TeamCapacityResponse>(`/team-capacity/${encodeURIComponent(scopeId)}/compute`, {
+    method: 'POST',
+    body: JSON.stringify({ startDate, endDate }),
+  });
+}
+
+export function saveStoryPoints(issueKey: string, storyPoints: number): Promise<{ ok: true; storyPoints: number }> {
+  return request<{ ok: true; storyPoints: number }>(`/backlog/story/${encodeURIComponent(issueKey)}/story-points`, {
+    method: 'POST',
+    body: JSON.stringify({ storyPoints }),
+  });
+}
+
+export function saveCapacityOverride(
+  scopeId: string,
+  role: 'coding' | 'testing',
+  member: string,
+  date: string,
+  available: boolean,
+): Promise<{ ok: true }> {
+  return request<{ ok: true }>(`/team-capacity/${encodeURIComponent(scopeId)}/override`, {
+    method: 'POST',
+    body: JSON.stringify({ role, member, date, available }),
   });
 }

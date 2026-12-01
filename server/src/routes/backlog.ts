@@ -4,6 +4,7 @@ import { fetchBacklogStories } from '../jira/fetchBacklog.js';
 import { buildBacklog } from '../compute/backlogTotals.js';
 import { readPriorityState, writePriorityState } from '../priority/priorityStore.js';
 import { readPlanningState, writePlanningState, getScopePlanningState, DEFAULT_HOURS_PER_PF } from '../planning/planningStore.js';
+import { updateStoryPoints } from '../jira/updateStoryPoints.js';
 import { withFileLock } from '../util/fileLock.js';
 
 /** Um conjunto de sprints combinado é identificado por essa chave (ids ordenados e unidos) — usada
@@ -123,6 +124,28 @@ export function backlogRouter(configPath: string, priorityStatePath: string, pla
       res.json({ ok: true, hoursPerPf: value });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : 'Erro ao salvar horas por PF.' });
+    }
+  });
+
+  router.post('/backlog/story/:issueKey/story-points', async (req, res) => {
+    const { issueKey } = req.params;
+    const storyPoints = req.body?.storyPoints;
+    if (typeof storyPoints !== 'number' || !Number.isFinite(storyPoints) || storyPoints < 0) {
+      res.status(400).json({ error: '"storyPoints" deve ser um número maior ou igual a zero.' });
+      return;
+    }
+
+    const config = await readConfig(configPath);
+    if (!config.jiraUsername || !config.jiraPassword) {
+      res.status(409).json({ error: 'Configuração incompleta. Informe usuário e senha do Jira.' });
+      return;
+    }
+
+    try {
+      await updateStoryPoints(issueKey, storyPoints, { username: config.jiraUsername, password: config.jiraPassword });
+      res.json({ ok: true, storyPoints });
+    } catch (err) {
+      res.status(502).json({ error: err instanceof Error ? err.message : 'Erro ao atualizar o PF no Jira.' });
     }
   });
 
