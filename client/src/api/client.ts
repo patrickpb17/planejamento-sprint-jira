@@ -1,4 +1,12 @@
-import type { BacklogResponse, CapacityConfig, CapacityHistoryEntry, SprintOption, TeamCapacityResponse } from '../types.js';
+import type {
+  BacklogResponse,
+  CapacityConfig,
+  CapacityHistoryEntry,
+  PlanningHistoryEntry,
+  ProductBacklogItem,
+  SprintOption,
+  TeamCapacityResponse,
+} from '../types.js';
 
 export class ApiError extends Error {}
 
@@ -123,6 +131,53 @@ export function updateCapacityHistoryEntry(
 
 export function deleteCapacityHistoryEntry(id: string): Promise<{ ok: true }> {
   return request<{ ok: true }>(`/team-capacity/history/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export function getPrioritizedProductBacklog(projectKey: string): Promise<{ items: ProductBacklogItem[] }> {
+  return request<{ items: ProductBacklogItem[] }>(`/product-backlog/prioritized?projectKey=${encodeURIComponent(projectKey)}`);
+}
+
+export interface AvailableProductBacklogPage {
+  items: ProductBacklogItem[];
+  total: number;
+  hasMore: boolean;
+}
+
+export function searchAvailableProductBacklog(
+  projectKey: string,
+  search: string,
+  startAt: number,
+  maxResults: number,
+): Promise<AvailableProductBacklogPage> {
+  const params = new URLSearchParams({
+    projectKey,
+    search,
+    startAt: String(startAt),
+    maxResults: String(maxResults),
+  });
+  return request<AvailableProductBacklogPage>(`/product-backlog/available?${params.toString()}`);
+}
+
+export function getPlanningHistory(): Promise<{ items: PlanningHistoryEntry[] }> {
+  return request<{ items: PlanningHistoryEntry[] }>('/planning-history');
+}
+
+export function syncPlanningHistory(
+  scopeId: string,
+  upsert: Omit<PlanningHistoryEntry, 'scopeId' | 'confirmedAt'>[],
+  remove: string[],
+): Promise<{ ok: true }> {
+  return request<{ ok: true }>(`/backlog/${encodeURIComponent(scopeId)}/planning-history/sync`, {
+    method: 'POST',
+    body: JSON.stringify({ upsert, remove }),
+  });
+}
+
+export function addProductBacklogItem(scopeId: string, key: string): Promise<{ ok: true }> {
+  return request<{ ok: true }>(`/backlog/${encodeURIComponent(scopeId)}/product-backlog`, {
+    method: 'POST',
+    body: JSON.stringify({ key }),
+  });
 }
 
 export function saveCapacityOverride(

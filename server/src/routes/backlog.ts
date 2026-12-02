@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import { readConfig } from '../config/configStore.js';
-import { fetchBacklogStories } from '../jira/fetchBacklog.js';
+import { fetchBacklogStories, fetchStoriesByKeys } from '../jira/fetchBacklog.js';
 import { buildBacklog } from '../compute/backlogTotals.js';
 import { readPriorityState, updatePriorityState } from '../priority/priorityStore.js';
+import { readProductBacklogExtras, addProductBacklogExtra } from '../backlog/productBacklogExtrasStore.js';
 import {
   readPlanningState,
   updatePlanningState,
@@ -10,7 +11,23 @@ import {
   DEFAULT_HOURS_PER_PF,
 } from '../planning/planningStore.js';
 import { updateStoryPoints } from '../jira/updateStoryPoints.js';
+import { readPlanningHistory, syncPlanningHistory, type PlanningHistoryEntry } from '../planning/planningHistoryStore.js';
 import type { JsonFileStore } from '../storage/jsonFileStore.js';
+
+function isValidHistoryEntry(value: unknown): value is Omit<PlanningHistoryEntry, 'scopeId' | 'confirmedAt'> {
+  if (!value || typeof value !== 'object') return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.key === 'string' &&
+    typeof v.sprintNames === 'string' &&
+    typeof v.sprintStartDate === 'string' &&
+    typeof v.summary === 'string' &&
+    typeof v.status === 'string' &&
+    typeof v.statusCategory === 'string' &&
+    (v.storyPoints === null || typeof v.storyPoints === 'number') &&
+    (v.group === 'legislacao' || v.group === 'melhoria')
+  );
+}
 
 /** Um conjunto de sprints combinado é identificado por essa chave (ids ordenados e unidos) — usada
  * pra salvar ordem de prioridade, seleção, horas/PF e pontos planejados daquele conjunto específico,
@@ -44,10 +61,18 @@ export function backlogRouter(configPath: string, store: JsonFileStore): Router 
     const scopeId = buildScopeId(sprintIds);
 
     try {
-      const stories = await fetchBacklogStories(config.vertical, sprintIds, {
-        username: config.jiraUsername,
-        password: config.jiraPassword,
-      });
+      const credentials = { username: config.jiraUsername, password: config.jiraPassword };
+      const stories = await fetchBacklogStories(config.vertical, sprintIds, credentials);
+
+      // Itens puxados do backlog geral do produto (fora de qualquer sprint no Jira) pra este
+      // conjunto de sprints — o Jira não os devolve na busca por sprint acima, então entram à parte.
+      const extras = (await readProductBacklogExtras(store))[scopeId] ?? [];
+      const knownKeys = new Set(stories.map((s) => s.key));
+      const missingExtraKeys = extras.filter((key) => !knownKeys.has(key));
+      if (missingExtraKeys.length > 0) {
+        stories.push(...(await fetchStoriesByKeys(missingExtraKeys, credentials)));
+      }
+
       const priorityState = await readPriorityState(store);
       const planningState = getScopePlanningState(await readPlanningState(store), scopeId);
       const hoursPerPf = planningState.hoursPerPf ?? DEFAULT_HOURS_PER_PF;
@@ -160,6 +185,44 @@ export function backlogRouter(configPath: string, store: JsonFileStore): Router 
       res.json({ ok: true, plannedPoints: value });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : 'Erro ao salvar os pontos planejados.' });
+    }
+  });
+
+  router.post('/backlog/:scopeId/product-backlog', async (req, res) => {
+    const { scopeId } = req.params;
+    const key = typeof req.body?.key === 'string' ? req.body.key.trim() : '';
+    if (!key) {
+      res.status(400).json({ error: 'Informe "key" (chave da issue).' });
+      return;
+    }
+
+    try {
+      await addProductBacklogExtra(store, scopeId, key);
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Erro ao trazer o item do backlog do produto.' });
+    }
+  });
+
+  router.get('/planning-history', async (_req, res) => {
+    const history = await readPlanningHistory(store);
+    res.json({ items: Object.values(history) });
+  });
+
+  router.post('/backlog/:scopeId/planning-history/sync', async (req, res) => {
+    const { scopeId } = req.params;
+    const upsertRaw = Array.isArray(req.body?.upsert) ? req.body.upsert : [];
+    const remove = Array.isArray(req.body?.remove) ? req.body.remove.filter((k: unknown) => typeof k === 'string') : [];
+    if (!upsertRaw.every(isValidHistoryEntry)) {
+      res.status(400).json({ error: 'Itens de "upsert" inválidos.' });
+      return;
+    }
+
+    try {
+      await syncPlanningHistory(store, scopeId, upsertRaw, remove);
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Erro ao sincronizar o histórico de planejamento.' });
     }
   });
 

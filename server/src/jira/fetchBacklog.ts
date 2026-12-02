@@ -85,6 +85,42 @@ export async function fetchBacklogStories(
     ]),
   );
 
+  return fetchStoryDetails(storyHits, extraInfoByKey, baseUrl, credentials);
+}
+
+/** Busca Stories por chave explícita (não por sprint) — usado pra trazer pro backlog de uma sprint
+ * itens puxados do backlog geral do produto (que não estão em nenhuma sprint no Jira), mantendo o
+ * mesmo formato/estratégia de busca das demais. `sprintId`/`sprintName` sempre vêm vazios, já que
+ * essas Stories não pertencem de fato a nenhuma das sprints escolhidas. */
+export async function fetchStoriesByKeys(keys: string[], credentials: JiraCredentials): Promise<RawBacklogStory[]> {
+  if (keys.length === 0) return [];
+  const baseUrl = requireEnv('JIRA_BASE_URL').replace(/\/$/, '');
+
+  const storyHits = await searchAllIssues<StorySearchHit>(
+    `key in (${keys.join(',')})`,
+    ['customfield_10212', 'customfield_21800'],
+    credentials,
+  );
+  const extraInfoByKey = new Map(
+    storyHits.map((hit) => [
+      hit.key,
+      {
+        legalRequirement: hit.customfield_10212?.value ?? null,
+        legalDeadline: hit.customfield_21800 ?? null,
+        sprint: { id: '', name: '' },
+      },
+    ]),
+  );
+
+  return fetchStoryDetails(storyHits, extraInfoByKey, baseUrl, credentials);
+}
+
+async function fetchStoryDetails(
+  storyHits: StorySearchHit[],
+  extraInfoByKey: Map<string, { legalRequirement: string | null; legalDeadline: string | null; sprint: { id: string; name: string } }>,
+  baseUrl: string,
+  credentials: JiraCredentials,
+): Promise<RawBacklogStory[]> {
   const storyDetails = await mapWithConcurrency(storyHits, GET_ISSUE_CONCURRENCY, async (hit) => {
     try {
       return await callJiraTool<StoryDetail>('get_issue', { issueKey: hit.key, response_format: 'detailed' }, credentials);

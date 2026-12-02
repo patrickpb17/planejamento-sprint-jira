@@ -7,6 +7,7 @@ import { configRouter } from './routes/config.js';
 import { sprintsRouter } from './routes/sprints.js';
 import { backlogRouter } from './routes/backlog.js';
 import { capacityRouter } from './routes/capacity.js';
+import { productBacklogRouter } from './routes/productBacklog.js';
 import { createJsonFileStoreFromEnv } from './storage/createJsonFileStore.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -37,6 +38,7 @@ app.use('/api', configRouter(CONFIG_PATH));
 app.use('/api', sprintsRouter(CONFIG_PATH));
 app.use('/api', backlogRouter(CONFIG_PATH, sharedStore));
 app.use('/api', capacityRouter(sharedStore));
+app.use('/api', productBacklogRouter(CONFIG_PATH));
 
 const port = Number(process.env.PORT ?? 3002);
 const server = app.listen(port, () => {

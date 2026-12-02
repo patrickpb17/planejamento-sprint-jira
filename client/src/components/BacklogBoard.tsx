@@ -1,14 +1,25 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import { getBacklog, saveBacklogOrder, saveSelection, saveStoryPoints, savePlannedPoints, ApiError } from '../api/client.js';
+import {
+  getBacklog,
+  saveBacklogOrder,
+  saveSelection,
+  saveStoryPoints,
+  savePlannedPoints,
+  addProductBacklogItem,
+  syncPlanningHistory,
+  ApiError,
+} from '../api/client.js';
 import { reorderByDrop } from '../backlogOrdering.js';
 import { computeTotals } from '../totals.js';
 import { columnGroup, getColumn, isFixedOrderColumn, isPlannedColumn, sortByLegalDeadline, type BacklogColumn } from '../columns.js';
 import { formatPf } from '../format.js';
-import type { BacklogItem, SprintOption } from '../types.js';
+import type { BacklogItem, ProductBacklogItem, SprintOption } from '../types.js';
 import type { Theme } from '../App.js';
 import TopBar from './TopBar.js';
 import BacklogCard from './BacklogCard.js';
 import TeamCapacityScreen from './TeamCapacityScreen.js';
+import ProductBacklogColumn from './ProductBacklogColumn.js';
+import PlanningHistoryScreen from './PlanningHistoryScreen.js';
 
 type LoadState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'loaded' };
 
@@ -17,16 +28,18 @@ function selectedKeySet(items: BacklogItem[]): Set<string> {
 }
 
 const VIEW_PARAM = 'view';
+type BoardView = 'capacity' | 'planning-history';
 
-function readShowCapacityFromUrl(): boolean {
-  return new URLSearchParams(window.location.search).get(VIEW_PARAM) === 'capacity';
+function readViewFromUrl(): BoardView | null {
+  const value = new URLSearchParams(window.location.search).get(VIEW_PARAM);
+  return value === 'capacity' || value === 'planning-history' ? value : null;
 }
 
-/** Mantém a tela de Capacidade do Time aberta na URL — assim um F5 enquanto ela está aberta
- * permanece nela, em vez de voltar sempre pro quadro de backlog. */
-function writeShowCapacityToUrl(show: boolean): void {
+/** Mantém a tela de Capacidade do Time (ou de Planejados) aberta na URL — assim um F5 enquanto ela
+ * está aberta permanece nela, em vez de voltar sempre pro quadro de backlog. */
+function writeViewToUrl(view: BoardView | null): void {
   const url = new URL(window.location.href);
-  if (show) url.searchParams.set(VIEW_PARAM, 'capacity');
+  if (view) url.searchParams.set(VIEW_PARAM, view);
   else url.searchParams.delete(VIEW_PARAM);
   window.history.replaceState(null, '', url);
 }
@@ -54,12 +67,15 @@ export default function BacklogBoard({
   const [plannedPoints, setPlannedPoints] = useState<number | null>(null);
   const [plannedPointsText, setPlannedPointsText] = useState('');
   const draggedKeyRef = useRef<string | null>(null);
+  const draggedProductItemRef = useRef<ProductBacklogItem | null>(null);
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
-  const [showCapacity, setShowCapacityState] = useState(readShowCapacityFromUrl);
-  function setShowCapacity(show: boolean) {
-    setShowCapacityState(show);
-    writeShowCapacityToUrl(show);
+  const [view, setViewState] = useState<BoardView | null>(readViewFromUrl);
+  function setView(next: BoardView | null) {
+    setViewState(next);
+    writeViewToUrl(next);
   }
+  const showCapacity = view === 'capacity';
+  const showPlanningHistory = view === 'planning-history';
 
   const sprintIdsKey = sprints
     .map((s) => s.id)
@@ -87,10 +103,44 @@ export default function BacklogBoard({
       .catch((err) => setState({ status: 'error', message: err instanceof ApiError ? err.message : 'Erro ao buscar o backlog.' }));
   }
 
+  /** Nome(s)/data das sprints deste escopo, pro histórico de planejamento — a mesma sprint vale pra
+   * qualquer story confirmada/arrastada enquanto esta tela estiver aberta. */
+  function sprintContext(): { sprintNames: string; sprintStartDate: string } {
+    const sprintNames = sprints.map((s) => s.name).join(' + ');
+    const validDates = sprints.map((s) => s.startDate).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
+    return { sprintNames, sprintStartDate: validDates.length > 0 ? validDates.sort().at(-1)! : '' };
+  }
+
+  /** Atualiza o histórico de planejamento pra uma única story — usado tanto no arraste direto entre
+   * colunas quanto ao trazer algo do backlog do produto (o Confirmar faz isso em lote, à parte). */
+  function syncHistoryForOne(
+    scopeId: string,
+    item: { key: string; summary: string; status: string; statusCategory: string; storyPoints: number | null; group: 'legislacao' | 'melhoria' },
+    selected: boolean,
+  ) {
+    if (selected) {
+      syncPlanningHistory(scopeId, [{ ...item, ...sprintContext() }], []).catch(() => {
+        /* falha ao sincronizar o histórico não impede a seleção em si */
+      });
+    } else {
+      syncPlanningHistory(scopeId, [], [item.key]).catch(() => {
+        /* falha ao sincronizar o histórico não impede a seleção em si */
+      });
+    }
+  }
+
   /** Arrastar um card: dentro da mesma coluna reordena (exceto Exigência legal, sempre por prazo);
    * pra outra coluna do mesmo grupo (backlog <-> planejado), move e já salva na hora, sem precisar de
    * Confirmar. Não dá pra arrastar entre grupos diferentes — isso vem do Jira. */
   function handleDrop(column: BacklogColumn, targetKey: string | null) {
+    const productItem = draggedProductItemRef.current;
+    draggedProductItemRef.current = null;
+    if (productItem) {
+      setDragOverKey(null);
+      handleAddFromProductBacklog(productItem, column);
+      return;
+    }
+
     const draggedKey = draggedKeyRef.current;
     draggedKeyRef.current = null;
     setDragOverKey(null);
@@ -127,6 +177,32 @@ export default function BacklogBoard({
     saveSelection(scopeId, draggedKey, newSelected).catch(() => {
       /* otimista: uma falha ao salvar não desfaz a mudança local */
     });
+    syncHistoryForOne(scopeId, dragged, newSelected);
+  }
+
+  /** Traz uma story do backlog geral do produto (fora de qualquer sprint) pro plano desta sprint —
+   * precisa recarregar o backlog depois, já que o item ainda não existe em `items` (o Jira não o
+   * devolve na busca por sprint até ele de fato entrar numa). */
+  function handleAddFromProductBacklog(item: ProductBacklogItem, column: BacklogColumn) {
+    if (!scopeId || !items) return;
+    if (items.some((i) => i.key === item.key)) return;
+    const group = item.legalRequirement !== null ? 'legislacao' : 'melhoria';
+    if (columnGroup(column) !== group) return;
+    const selected = isPlannedColumn(column);
+
+    addProductBacklogItem(scopeId, item.key)
+      .then(() => saveSelection(scopeId, item.key, selected))
+      .then(() => load())
+      .catch(() => {
+        /* falhou — o item simplesmente continua na coluna de backlog do produto pra tentar de novo */
+      });
+    if (selected) {
+      syncHistoryForOne(
+        scopeId,
+        { key: item.key, summary: item.summary, status: '', statusCategory: '', storyPoints: item.storyPoints, group },
+        true,
+      );
+    }
   }
 
   function handleTogglePending(key: string) {
@@ -172,6 +248,31 @@ export default function BacklogBoard({
     for (const key of changedKeys) {
       saveSelection(scopeId, key, pendingKeys.has(key)).catch(() => {
         /* otimista: uma falha ao salvar não desfaz a confirmação local */
+      });
+    }
+
+    // Guarda (ou tira) do histórico de planejamento as stories que entraram/saíram do plano —
+    // é o único jeito de ainda enxergar o que foi planejado depois que a sprint fechar no Jira.
+    const itemByKey = new Map(items.map((i) => [i.key, i]));
+    const { sprintNames, sprintStartDate } = sprintContext();
+    const upsert = changedKeys
+      .filter((key) => pendingKeys.has(key))
+      .map((key) => itemByKey.get(key))
+      .filter((item): item is NonNullable<typeof item> => item !== undefined)
+      .map((item) => ({
+        key: item.key,
+        sprintNames,
+        sprintStartDate,
+        summary: item.summary,
+        status: item.status,
+        statusCategory: item.statusCategory,
+        storyPoints: item.storyPoints,
+        group: item.group,
+      }));
+    const remove = changedKeys.filter((key) => !pendingKeys.has(key));
+    if (upsert.length > 0 || remove.length > 0) {
+      syncPlanningHistory(scopeId, upsert, remove).catch(() => {
+        /* falha ao sincronizar o histórico não impede a confirmação em si */
       });
     }
   }
@@ -229,6 +330,8 @@ export default function BacklogBoard({
     );
   }
 
+  const projectKey = items && items.length > 0 ? items[0]!.key.split('-')[0]! : null;
+
   const columns: Record<BacklogColumn, BacklogItem[]> = {
     'backlog-legislacao': [],
     'planejado-legislacao': [],
@@ -256,8 +359,11 @@ export default function BacklogBoard({
             <button type="button" onClick={load} style={textButtonStyle}>
               Atualizar
             </button>
-            <button type="button" onClick={() => setShowCapacity(true)} style={textButtonStyle}>
+            <button type="button" onClick={() => setView('capacity')} style={textButtonStyle}>
               👥 Capacidade do Time
+            </button>
+            <button type="button" onClick={() => setView('planning-history')} style={textButtonStyle}>
+              ✅ Planejados
             </button>
             <button type="button" onClick={handleConfirm} disabled={!hasPendingChanges} style={confirmButtonStyle(hasPendingChanges)}>
               Confirmar
@@ -327,6 +433,16 @@ export default function BacklogBoard({
       </div>
 
       <div style={{ flex: 1, overflow: 'auto', padding: 24, display: 'flex', gap: 24 }}>
+        <ProductBacklogColumn
+          projectKey={projectKey}
+          onDragItem={(item) => {
+            draggedKeyRef.current = null;
+            draggedProductItemRef.current = item;
+          }}
+          onDragEnd={() => {
+            draggedProductItemRef.current = null;
+          }}
+        />
         <Column
           column="backlog-legislacao"
           title="⚖️ Sprint Backlog Exigência Legal"
@@ -393,14 +509,16 @@ export default function BacklogBoard({
         <TeamCapacityScreen
           scopeId={scopeId}
           sprints={sprints}
-          onClose={() => setShowCapacity(false)}
+          onClose={() => setView(null)}
           onApplyPlannedPoints={(points) => {
             setPlannedPoints(points);
             setPlannedPointsText(formatPf(points));
-            setShowCapacity(false);
+            setView(null);
           }}
         />
       )}
+
+      {showPlanningHistory && <PlanningHistoryScreen onClose={() => setView(null)} />}
     </div>
   );
 }

@@ -55,6 +55,30 @@ export interface BacklogResponse {
   plannedPoints: number | null;
 }
 
+/** Item leve do backlog geral do produto (fora de qualquer sprint) — usado só na coluna de
+ * consulta/arrastar, não tem todos os campos de `BacklogItem`. */
+export interface ProductBacklogItem {
+  key: string;
+  summary: string;
+  storyPoints: number | null;
+  legalRequirement: string | null;
+}
+
+/** Um retrato de "isso foi confirmado como planejado" — guardado à parte do backlog ao vivo porque,
+ * uma vez que a sprint fecha, o Jira para de devolvê-la e o painel perde acesso a ela. */
+export interface PlanningHistoryEntry {
+  key: string;
+  scopeId: string;
+  sprintNames: string;
+  sprintStartDate: string;
+  summary: string;
+  status: string;
+  statusCategory: string;
+  storyPoints: number | null;
+  group: BacklogGroup;
+  confirmedAt: string;
+}
+
 export interface CapacityConfig {
   hoursPerDay: number;
   hoursPerPointCoding: number;
