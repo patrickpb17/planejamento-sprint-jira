@@ -111,6 +111,20 @@ export function saveCapacityHistoryEntry(scopeId: string, startDate: string, end
   });
 }
 
+export function updateCapacityHistoryEntry(
+  id: string,
+  patch: Partial<{ startDate: string; endDate: string; totalPoints: number }>,
+): Promise<CapacityHistoryEntry> {
+  return request<CapacityHistoryEntry>(`/team-capacity/history/${encodeURIComponent(id)}`, {
+    method: 'POST',
+    body: JSON.stringify(patch),
+  });
+}
+
+export function deleteCapacityHistoryEntry(id: string): Promise<{ ok: true }> {
+  return request<{ ok: true }>(`/team-capacity/history/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
 export function saveCapacityOverride(
   scopeId: string,
   role: 'coding' | 'testing',

@@ -8,6 +8,8 @@ import {
   getCapacityHistory,
   getAllCapacityHistory,
   saveCapacityHistoryEntry,
+  updateCapacityHistoryEntry,
+  deleteCapacityHistoryEntry,
   ApiError,
 } from '../api/client.js';
 import { computeTeamCapacityTotals } from '../teamCapacity.js';
@@ -215,6 +217,16 @@ export default function TeamCapacityScreen({
     }
   }
 
+  async function handleEditHistoryEntry(id: string, patch: { startDate: string; endDate: string; totalPoints: number }) {
+    const updated = await updateCapacityHistoryEntry(id, patch);
+    setHistory((current) => current.map((entry) => (entry.id === id ? updated : entry)));
+  }
+
+  async function handleDeleteHistoryEntry(id: string) {
+    await deleteCapacityHistoryEntry(id);
+    setHistory((current) => current.filter((entry) => entry.id !== id));
+  }
+
   return (
     <div
       style={{
@@ -309,7 +321,13 @@ export default function TeamCapacityScreen({
             </>
           )}
 
-          <CapacityHistorySection history={history} showAll={showAllHistory} onToggleShowAll={setShowAllHistory} />
+          <CapacityHistorySection
+            history={history}
+            showAll={showAllHistory}
+            onToggleShowAll={setShowAllHistory}
+            onEdit={handleEditHistoryEntry}
+            onDelete={handleDeleteHistoryEntry}
+          />
         </div>
       )}
     </div>
@@ -323,11 +341,60 @@ function CapacityHistorySection({
   history,
   showAll,
   onToggleShowAll,
+  onEdit,
+  onDelete,
 }: {
   history: CapacityHistoryEntry[];
   showAll: boolean;
   onToggleShowAll: (value: boolean) => void;
+  onEdit: (id: string, patch: { startDate: string; endDate: string; totalPoints: number }) => Promise<void>;
+  onDelete: (id: string) => Promise<void>;
 }) {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draft, setDraft] = useState({ startDate: '', endDate: '', totalPoints: '' });
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [rowError, setRowError] = useState<string | null>(null);
+
+  function startEdit(entry: CapacityHistoryEntry) {
+    setEditingId(entry.id);
+    setDraft({ startDate: entry.startDate, endDate: entry.endDate, totalPoints: formatPf(entry.totalPoints) });
+    setRowError(null);
+  }
+
+  async function commitEdit(id: string) {
+    const totalPoints = Number(draft.totalPoints.trim().replace(',', '.'));
+    if (!draft.startDate || !draft.endDate || draft.endDate < draft.startDate) {
+      setRowError('Data fim deve ser igual ou depois da data início.');
+      return;
+    }
+    if (!Number.isFinite(totalPoints) || totalPoints < 0) {
+      setRowError('Total deve ser um número maior ou igual a zero.');
+      return;
+    }
+    setBusyId(id);
+    setRowError(null);
+    try {
+      await onEdit(id, { startDate: draft.startDate, endDate: draft.endDate, totalPoints });
+      setEditingId(null);
+    } catch (err) {
+      setRowError(err instanceof ApiError ? err.message : 'Erro ao salvar a edição.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleDelete(id: string) {
+    if (!window.confirm('Excluir este planejamento do histórico? Não dá pra desfazer.')) return;
+    setBusyId(id);
+    try {
+      await onDelete(id);
+    } catch {
+      /* se falhar, a linha simplesmente continua na lista — dá pra tentar excluir de novo */
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   return (
     <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -337,6 +404,7 @@ function CapacityHistorySection({
           Ver de todas as sprints
         </label>
       </div>
+      {rowError && <p style={{ color: 'var(--status-critical)', fontSize: 13, margin: 0 }}>{rowError}</p>}
       {history.length === 0 ? (
         <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: 0 }}>Nenhum planejamento salvo ainda.</p>
       ) : (
@@ -350,27 +418,93 @@ function CapacityHistorySection({
                 <th style={dayHeaderCellStyle}>Codificação</th>
                 <th style={dayHeaderCellStyle}>Teste</th>
                 <th style={dayHeaderCellStyle}>Total (A+B)</th>
+                <th style={dayHeaderCellStyle} />
               </tr>
             </thead>
             <tbody>
-              {history.map((entry) => (
-                <tr key={entry.id}>
-                  <td style={dayCellStyle}>{new Date(entry.savedAt).toLocaleString('pt-BR')}</td>
-                  {showAll && (
-                    <td style={{ ...dayCellStyle, textAlign: 'left' }} title="Identificador interno da sprint (ou conjunto de sprints)">
-                      {entry.scopeId}
-                    </td>
-                  )}
-                  <td style={dayCellStyle}>
-                    {formatDateBr(entry.startDate) ?? entry.startDate} – {formatDateBr(entry.endDate) ?? entry.endDate}
-                  </td>
-                  <td style={{ ...dayCellStyle, textAlign: 'left' }}>{entry.coding.members.map((m) => m.name).join(', ') || '—'}</td>
-                  <td style={{ ...dayCellStyle, textAlign: 'left' }}>{entry.testing.members.map((m) => m.name).join(', ') || '—'}</td>
-                  <td style={dayCellStyle} className="tabular-nums">
-                    {formatPf(entry.totalPoints)}
-                  </td>
-                </tr>
-              ))}
+              {history.map((entry) => {
+                const isEditing = editingId === entry.id;
+                const isBusy = busyId === entry.id;
+                return (
+                  <tr key={entry.id}>
+                    <td style={dayCellStyle}>{new Date(entry.savedAt).toLocaleString('pt-BR')}</td>
+                    {showAll && (
+                      <td style={{ ...dayCellStyle, textAlign: 'left' }} title="Identificador interno da sprint (ou conjunto de sprints)">
+                        {entry.scopeId}
+                      </td>
+                    )}
+                    {isEditing ? (
+                      <>
+                        <td style={dayCellStyle}>
+                          <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                            <input
+                              type="date"
+                              value={draft.startDate}
+                              onChange={(e) => setDraft((d) => ({ ...d, startDate: e.target.value }))}
+                              style={{ ...inputStyle, padding: '3px 4px', fontSize: 11.5 }}
+                            />
+                            <input
+                              type="date"
+                              value={draft.endDate}
+                              onChange={(e) => setDraft((d) => ({ ...d, endDate: e.target.value }))}
+                              style={{ ...inputStyle, padding: '3px 4px', fontSize: 11.5 }}
+                            />
+                          </div>
+                        </td>
+                        <td style={{ ...dayCellStyle, textAlign: 'left' }}>{entry.coding.members.map((m) => m.name).join(', ') || '—'}</td>
+                        <td style={{ ...dayCellStyle, textAlign: 'left' }}>{entry.testing.members.map((m) => m.name).join(', ') || '—'}</td>
+                        <td style={dayCellStyle}>
+                          <input
+                            className="tabular-nums"
+                            type="text"
+                            inputMode="decimal"
+                            value={draft.totalPoints}
+                            onChange={(e) => setDraft((d) => ({ ...d, totalPoints: e.target.value }))}
+                            style={{ ...inputStyle, padding: '3px 4px', width: 60, fontSize: 11.5 }}
+                          />
+                        </td>
+                        <td style={dayCellStyle}>
+                          <div style={{ display: 'flex', gap: 4 }}>
+                            <button type="button" disabled={isBusy} onClick={() => commitEdit(entry.id)} style={primaryButtonStyle(!isBusy)}>
+                              Salvar
+                            </button>
+                            <button type="button" onClick={() => setEditingId(null)} style={textButtonStyle}>
+                              Cancelar
+                            </button>
+                          </div>
+                        </td>
+                      </>
+                    ) : (
+                      <>
+                        <td style={dayCellStyle}>
+                          {formatDateBr(entry.startDate) ?? entry.startDate} – {formatDateBr(entry.endDate) ?? entry.endDate}
+                        </td>
+                        <td style={{ ...dayCellStyle, textAlign: 'left' }}>{entry.coding.members.map((m) => m.name).join(', ') || '—'}</td>
+                        <td style={{ ...dayCellStyle, textAlign: 'left' }}>{entry.testing.members.map((m) => m.name).join(', ') || '—'}</td>
+                        <td style={dayCellStyle} className="tabular-nums">
+                          {formatPf(entry.totalPoints)}
+                        </td>
+                        <td style={dayCellStyle}>
+                          <div style={{ display: 'flex', gap: 4 }}>
+                            <button type="button" disabled={isBusy} onClick={() => startEdit(entry)} title="Editar" style={textButtonStyle}>
+                              ✏️
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleDelete(entry.id)}
+                              title="Excluir"
+                              style={textButtonStyle}
+                            >
+                              🗑️
+                            </button>
+                          </div>
+                        </td>
+                      </>
+                    )}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

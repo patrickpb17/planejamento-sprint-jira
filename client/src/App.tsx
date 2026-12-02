@@ -93,6 +93,9 @@ export default function App() {
   function clearSprints() {
     setSelectedSprints(null);
     writeSprintIdsToUrl([]);
+    const url = new URL(window.location.href);
+    url.searchParams.delete('view');
+    window.history.replaceState(null, '', url);
   }
 
   if (state.status === 'loading') {

@@ -16,6 +16,21 @@ function selectedKeySet(items: BacklogItem[]): Set<string> {
   return new Set(items.filter((i) => i.selected).map((i) => i.key));
 }
 
+const VIEW_PARAM = 'view';
+
+function readShowCapacityFromUrl(): boolean {
+  return new URLSearchParams(window.location.search).get(VIEW_PARAM) === 'capacity';
+}
+
+/** Mantém a tela de Capacidade do Time aberta na URL — assim um F5 enquanto ela está aberta
+ * permanece nela, em vez de voltar sempre pro quadro de backlog. */
+function writeShowCapacityToUrl(show: boolean): void {
+  const url = new URL(window.location.href);
+  if (show) url.searchParams.set(VIEW_PARAM, 'capacity');
+  else url.searchParams.delete(VIEW_PARAM);
+  window.history.replaceState(null, '', url);
+}
+
 export default function BacklogBoard({
   sprints,
   onChangeSprint,
@@ -40,7 +55,11 @@ export default function BacklogBoard({
   const [plannedPointsText, setPlannedPointsText] = useState('');
   const draggedKeyRef = useRef<string | null>(null);
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
-  const [showCapacity, setShowCapacity] = useState(false);
+  const [showCapacity, setShowCapacityState] = useState(readShowCapacityFromUrl);
+  function setShowCapacity(show: boolean) {
+    setShowCapacityState(show);
+    writeShowCapacityToUrl(show);
+  }
 
   const sprintIdsKey = sprints
     .map((s) => s.id)

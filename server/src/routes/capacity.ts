@@ -2,7 +2,12 @@ import { Router } from 'express';
 import { readCapacityConfig, updateCapacityConfig, type CapacityConfig } from '../capacity/capacityConfigStore.js';
 import { readCapacityOverrides, updateCapacityOverrides, overrideKey } from '../capacity/capacityOverridesStore.js';
 import { readAbsenceSnapshot } from '../capacity/absenceSnapshotStore.js';
-import { appendCapacityHistoryEntry, readCapacityHistory } from '../capacity/teamCapacityHistoryStore.js';
+import {
+  appendCapacityHistoryEntry,
+  deleteCapacityHistoryEntry,
+  readCapacityHistory,
+  updateCapacityHistoryEntry,
+} from '../capacity/teamCapacityHistoryStore.js';
 import { buildRoster } from '../capacity/buildRoster.js';
 import { workingDaysInRange } from '../compute/workingDays.js';
 import { computeTeamCapacity } from '../compute/teamCapacity.js';
@@ -116,6 +121,63 @@ export function capacityRouter(store: JsonFileStore): Router {
       res.json(entry);
     } catch (err) {
       res.status(502).json({ error: err instanceof Error ? err.message : 'Erro ao salvar o planejamento de capacidade.' });
+    }
+  });
+
+  router.post('/team-capacity/history/:id', async (req, res) => {
+    const { id } = req.params;
+    const body = req.body ?? {};
+    const patch: { startDate?: string; endDate?: string; totalPoints?: number } = {};
+
+    if (body.startDate !== undefined) {
+      if (!isIsoDate(body.startDate)) {
+        res.status(400).json({ error: '"startDate" deve estar no formato AAAA-MM-DD.' });
+        return;
+      }
+      patch.startDate = body.startDate;
+    }
+    if (body.endDate !== undefined) {
+      if (!isIsoDate(body.endDate)) {
+        res.status(400).json({ error: '"endDate" deve estar no formato AAAA-MM-DD.' });
+        return;
+      }
+      patch.endDate = body.endDate;
+    }
+    if (body.totalPoints !== undefined) {
+      if (typeof body.totalPoints !== 'number' || !Number.isFinite(body.totalPoints) || body.totalPoints < 0) {
+        res.status(400).json({ error: '"totalPoints" deve ser um número maior ou igual a zero.' });
+        return;
+      }
+      patch.totalPoints = body.totalPoints;
+    }
+    if (patch.startDate && patch.endDate && patch.endDate < patch.startDate) {
+      res.status(400).json({ error: 'A data fim deve ser igual ou depois da data início.' });
+      return;
+    }
+
+    try {
+      const updated = await updateCapacityHistoryEntry(store, id, patch);
+      if (!updated) {
+        res.status(404).json({ error: 'Planejamento não encontrado no histórico.' });
+        return;
+      }
+      res.json(updated);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Erro ao editar o planejamento salvo.' });
+    }
+  });
+
+  router.delete('/team-capacity/history/:id', async (req, res) => {
+    const { id } = req.params;
+    try {
+      const found = await deleteCapacityHistoryEntry(store, id);
+      if (!found) {
+        res.status(404).json({ error: 'Planejamento não encontrado no histórico.' });
+        return;
+      }
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Erro ao excluir o planejamento salvo.' });
     }
   });
 
