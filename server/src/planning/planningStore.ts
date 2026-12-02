@@ -1,5 +1,6 @@
-import { readFile, rename, writeFile } from 'node:fs/promises';
+import type { JsonFileStore } from '../storage/jsonFileStore.js';
 
+export const PLANNING_STATE_FILE = 'planning-state.json';
 export const DEFAULT_HOURS_PER_PF = 4;
 
 export interface ScopePlanningState {
@@ -17,22 +18,15 @@ function emptyScopeState(): ScopePlanningState {
   return { hoursPerPf: null, plannedPoints: null, selectedKeys: [] };
 }
 
-export async function readPlanningState(path: string): Promise<PlanningState> {
-  try {
-    const raw = await readFile(path, 'utf-8');
-    return JSON.parse(raw) as PlanningState;
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT' || err instanceof SyntaxError) {
-      return {};
-    }
-    throw err;
-  }
+export function readPlanningState(store: JsonFileStore): Promise<PlanningState> {
+  return store.read(PLANNING_STATE_FILE, {});
 }
 
-export async function writePlanningState(path: string, state: PlanningState): Promise<void> {
-  const tmpPath = `${path}.${process.pid}.${Date.now()}.tmp`;
-  await writeFile(tmpPath, JSON.stringify(state, null, 2) + '\n', 'utf-8');
-  await rename(tmpPath, path);
+export function updatePlanningState(
+  store: JsonFileStore,
+  mutate: (state: PlanningState) => PlanningState,
+): Promise<PlanningState> {
+  return store.update(PLANNING_STATE_FILE, {}, mutate);
 }
 
 export function getScopePlanningState(state: PlanningState, scopeId: string): ScopePlanningState {

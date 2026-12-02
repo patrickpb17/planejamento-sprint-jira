@@ -5,11 +5,14 @@ import {
   computeTeamCapacity as fetchTeamCapacity,
   saveCapacityOverride,
   savePlannedPoints,
+  getCapacityHistory,
+  getAllCapacityHistory,
+  saveCapacityHistoryEntry,
   ApiError,
 } from '../api/client.js';
 import { computeTeamCapacityTotals } from '../teamCapacity.js';
 import { formatPf, formatDateBr } from '../format.js';
-import type { CapacityConfig, CapacityMember, SprintOption, TeamCapacityResponse } from '../types.js';
+import type { CapacityConfig, CapacityHistoryEntry, CapacityMember, SprintOption, TeamCapacityResponse } from '../types.js';
 
 type LoadState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'loaded' };
 
@@ -67,6 +70,18 @@ export default function TeamCapacityScreen({
   const [computing, setComputing] = useState(false);
   const [computeError, setComputeError] = useState<string | null>(null);
   const [applied, setApplied] = useState(false);
+  const [history, setHistory] = useState<CapacityHistoryEntry[]>([]);
+  const [showAllHistory, setShowAllHistory] = useState(false);
+  const [savingPlan, setSavingPlan] = useState(false);
+  const [savedPlan, setSavedPlan] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const fetchHistory = showAllHistory ? getAllCapacityHistory() : getCapacityHistory(scopeId);
+    fetchHistory.then(setHistory).catch(() => {
+      /* histórico é só consulta — uma falha aqui não impede o resto da tela de funcionar */
+    });
+  }, [scopeId, showAllHistory]);
 
   useEffect(() => {
     getCapacityConfig()
@@ -179,6 +194,27 @@ export default function TeamCapacityScreen({
     }
   }
 
+  /** Independente de "Aplicar aos Pontos Planejados" — só guarda um retrato deste cálculo no
+   * histórico, sem mexer nos pontos planejados do backlog. */
+  async function handleSavePlan() {
+    if (!startDate || !endDate || endDate < startDate) {
+      setSaveError('Informe uma data de início e uma data fim (igual ou depois do início) antes de salvar.');
+      return;
+    }
+    setSavingPlan(true);
+    setSaveError(null);
+    setSavedPlan(false);
+    try {
+      const entry = await saveCapacityHistoryEntry(scopeId, startDate, endDate);
+      setHistory((current) => [entry, ...current]);
+      setSavedPlan(true);
+    } catch (err) {
+      setSaveError(err instanceof ApiError ? err.message : 'Erro ao salvar o planejamento.');
+    } finally {
+      setSavingPlan(false);
+    }
+  }
+
   return (
     <div
       style={{
@@ -257,15 +293,89 @@ export default function TeamCapacityScreen({
                     {applied ? 'Aplicado ✓' : 'Aplicar aos Pontos Planejados'}
                   </button>
                 </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <button type="button" onClick={handleSavePlan} disabled={savingPlan} style={{ ...textButtonStyle, opacity: savingPlan ? 0.6 : 1 }}>
+                    {savingPlan ? 'Salvando...' : savedPlan ? 'Planejamento salvo ✓' : '💾 Salvar planejamento'}
+                  </button>
+                  <span style={{ fontSize: 11, color: 'var(--text-muted)', maxWidth: 220 }}>
+                    Guarda este cálculo no histórico, sem aplicar os pontos no backlog.
+                  </span>
+                </div>
               </section>
+              {saveError && <p style={{ color: 'var(--status-critical)', fontSize: 13, margin: 0 }}>{saveError}</p>}
 
               <RoleGrid title="⌨️ Codificação" role="coding" workingDays={capacity.workingDays} members={capacity.coding.members} onToggleDay={toggleDay} />
               <RoleGrid title="🔎 Teste" role="testing" workingDays={capacity.workingDays} members={capacity.testing.members} onToggleDay={toggleDay} />
             </>
           )}
+
+          <CapacityHistorySection history={history} showAll={showAllHistory} onToggleShowAll={setShowAllHistory} />
         </div>
       )}
     </div>
+  );
+}
+
+/** Lista os planejamentos de capacidade já salvos (via "Salvar planejamento"), mais recente
+ * primeiro — pra consultar o que foi calculado pra essa sprint/conjunto (ou todas, se marcado) em
+ * cálculos anteriores. */
+function CapacityHistorySection({
+  history,
+  showAll,
+  onToggleShowAll,
+}: {
+  history: CapacityHistoryEntry[];
+  showAll: boolean;
+  onToggleShowAll: (value: boolean) => void;
+}) {
+  return (
+    <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <h2 style={{ fontSize: 14, margin: 0 }}>🕓 Histórico de planejamentos</h2>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: 'var(--text-secondary)' }}>
+          <input type="checkbox" checked={showAll} onChange={(e) => onToggleShowAll(e.target.checked)} />
+          Ver de todas as sprints
+        </label>
+      </div>
+      {history.length === 0 ? (
+        <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: 0 }}>Nenhum planejamento salvo ainda.</p>
+      ) : (
+        <div style={{ overflow: 'auto' }}>
+          <table style={{ borderCollapse: 'collapse', fontSize: 12.5 }}>
+            <thead>
+              <tr>
+                <th style={dayHeaderCellStyle}>Salvo em</th>
+                {showAll && <th style={dayHeaderCellStyle}>Sprint(s)</th>}
+                <th style={dayHeaderCellStyle}>Período</th>
+                <th style={dayHeaderCellStyle}>Codificação</th>
+                <th style={dayHeaderCellStyle}>Teste</th>
+                <th style={dayHeaderCellStyle}>Total (A+B)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {history.map((entry) => (
+                <tr key={entry.id}>
+                  <td style={dayCellStyle}>{new Date(entry.savedAt).toLocaleString('pt-BR')}</td>
+                  {showAll && (
+                    <td style={{ ...dayCellStyle, textAlign: 'left' }} title="Identificador interno da sprint (ou conjunto de sprints)">
+                      {entry.scopeId}
+                    </td>
+                  )}
+                  <td style={dayCellStyle}>
+                    {formatDateBr(entry.startDate) ?? entry.startDate} – {formatDateBr(entry.endDate) ?? entry.endDate}
+                  </td>
+                  <td style={{ ...dayCellStyle, textAlign: 'left' }}>{entry.coding.members.map((m) => m.name).join(', ') || '—'}</td>
+                  <td style={{ ...dayCellStyle, textAlign: 'left' }}>{entry.testing.members.map((m) => m.name).join(', ') || '—'}</td>
+                  <td style={dayCellStyle} className="tabular-nums">
+                    {formatPf(entry.totalPoints)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }
 

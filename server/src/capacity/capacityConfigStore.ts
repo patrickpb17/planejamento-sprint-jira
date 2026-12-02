@@ -1,4 +1,6 @@
-import { readFile, rename, writeFile } from 'node:fs/promises';
+import type { JsonFileStore } from '../storage/jsonFileStore.js';
+
+export const CAPACITY_CONFIG_FILE = 'team-capacity-config.json';
 
 /** Configuração do time pra cálculo de capacidade — compartilhada entre sprints (o time e as
  * taxas raramente mudam de uma sprint pra outra; só a presença dia a dia muda). */
@@ -26,21 +28,16 @@ export function defaultCapacityConfig(): CapacityConfig {
   };
 }
 
-export async function readCapacityConfig(path: string): Promise<CapacityConfig> {
-  try {
-    const raw = await readFile(path, 'utf-8');
-    const parsed = JSON.parse(raw) as Partial<CapacityConfig>;
-    return { ...defaultCapacityConfig(), ...parsed };
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT' || err instanceof SyntaxError) {
-      return defaultCapacityConfig();
-    }
-    throw err;
-  }
+export async function readCapacityConfig(store: JsonFileStore): Promise<CapacityConfig> {
+  const parsed = await store.read<Partial<CapacityConfig>>(CAPACITY_CONFIG_FILE, {});
+  return { ...defaultCapacityConfig(), ...parsed };
 }
 
-export async function writeCapacityConfig(path: string, config: CapacityConfig): Promise<void> {
-  const tmpPath = `${path}.${process.pid}.${Date.now()}.tmp`;
-  await writeFile(tmpPath, JSON.stringify(config, null, 2) + '\n', 'utf-8');
-  await rename(tmpPath, path);
+export function updateCapacityConfig(
+  store: JsonFileStore,
+  mutate: (current: CapacityConfig) => CapacityConfig,
+): Promise<CapacityConfig> {
+  return store.update<CapacityConfig>(CAPACITY_CONFIG_FILE, defaultCapacityConfig(), (raw) =>
+    mutate({ ...defaultCapacityConfig(), ...raw }),
+  );
 }

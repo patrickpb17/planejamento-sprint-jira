@@ -2,10 +2,15 @@ import { Router } from 'express';
 import { readConfig } from '../config/configStore.js';
 import { fetchBacklogStories } from '../jira/fetchBacklog.js';
 import { buildBacklog } from '../compute/backlogTotals.js';
-import { readPriorityState, writePriorityState } from '../priority/priorityStore.js';
-import { readPlanningState, writePlanningState, getScopePlanningState, DEFAULT_HOURS_PER_PF } from '../planning/planningStore.js';
+import { readPriorityState, updatePriorityState } from '../priority/priorityStore.js';
+import {
+  readPlanningState,
+  updatePlanningState,
+  getScopePlanningState,
+  DEFAULT_HOURS_PER_PF,
+} from '../planning/planningStore.js';
 import { updateStoryPoints } from '../jira/updateStoryPoints.js';
-import { withFileLock } from '../util/fileLock.js';
+import type { JsonFileStore } from '../storage/jsonFileStore.js';
 
 /** Um conjunto de sprints combinado é identificado por essa chave (ids ordenados e unidos) — usada
  * pra salvar ordem de prioridade, seleção, horas/PF e pontos planejados daquele conjunto específico,
@@ -20,7 +25,7 @@ function parseSprintIds(req: import('express').Request): string[] {
   return values.map((v) => String(v).trim()).filter(Boolean);
 }
 
-export function backlogRouter(configPath: string, priorityStatePath: string, planningStatePath: string): Router {
+export function backlogRouter(configPath: string, store: JsonFileStore): Router {
   const router = Router();
 
   router.get('/backlog', async (req, res) => {
@@ -43,8 +48,8 @@ export function backlogRouter(configPath: string, priorityStatePath: string, pla
         username: config.jiraUsername,
         password: config.jiraPassword,
       });
-      const priorityState = await readPriorityState(priorityStatePath);
-      const planningState = getScopePlanningState(await readPlanningState(planningStatePath), scopeId);
+      const priorityState = await readPriorityState(store);
+      const planningState = getScopePlanningState(await readPlanningState(store), scopeId);
       const hoursPerPf = planningState.hoursPerPf ?? DEFAULT_HOURS_PER_PF;
       const { items, totals } = buildBacklog(stories, {
         savedOrder: priorityState[scopeId],
@@ -67,14 +72,7 @@ export function backlogRouter(configPath: string, priorityStatePath: string, pla
     }
 
     try {
-      // Serializado por arquivo: duas reordenações em paralelo liam o mesmo estado e uma sobrescrevia
-      // a mudança da outra — no pior caso, colidiam no nome do arquivo temporário da escrita atômica
-      // e derrubavam o processo.
-      await withFileLock(priorityStatePath, async () => {
-        const state = await readPriorityState(priorityStatePath);
-        state[scopeId] = orderedKeys;
-        await writePriorityState(priorityStatePath, state);
-      });
+      await updatePriorityState(store, (state) => ({ ...state, [scopeId]: orderedKeys }));
       res.json({ ok: true });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : 'Erro ao salvar a ordem do backlog.' });
@@ -91,13 +89,13 @@ export function backlogRouter(configPath: string, priorityStatePath: string, pla
     }
 
     try {
-      await withFileLock(planningStatePath, async () => {
-        const state = await readPlanningState(planningStatePath);
+      await updatePlanningState(store, (state) => {
         const scopeState = getScopePlanningState(state, scopeId);
         const withoutKey = scopeState.selectedKeys.filter((k) => k !== key);
-        scopeState.selectedKeys = selected ? [...withoutKey, key] : withoutKey;
-        state[scopeId] = scopeState;
-        await writePlanningState(planningStatePath, state);
+        return {
+          ...state,
+          [scopeId]: { ...scopeState, selectedKeys: selected ? [...withoutKey, key] : withoutKey },
+        };
       });
       res.json({ ok: true });
     } catch (err) {
@@ -114,12 +112,9 @@ export function backlogRouter(configPath: string, priorityStatePath: string, pla
     }
 
     try {
-      await withFileLock(planningStatePath, async () => {
-        const state = await readPlanningState(planningStatePath);
+      await updatePlanningState(store, (state) => {
         const scopeState = getScopePlanningState(state, scopeId);
-        scopeState.hoursPerPf = value;
-        state[scopeId] = scopeState;
-        await writePlanningState(planningStatePath, state);
+        return { ...state, [scopeId]: { ...scopeState, hoursPerPf: value } };
       });
       res.json({ ok: true, hoursPerPf: value });
     } catch (err) {
@@ -158,12 +153,9 @@ export function backlogRouter(configPath: string, priorityStatePath: string, pla
     }
 
     try {
-      await withFileLock(planningStatePath, async () => {
-        const state = await readPlanningState(planningStatePath);
+      await updatePlanningState(store, (state) => {
         const scopeState = getScopePlanningState(state, scopeId);
-        scopeState.plannedPoints = value;
-        state[scopeId] = scopeState;
-        await writePlanningState(planningStatePath, state);
+        return { ...state, [scopeId]: { ...scopeState, plannedPoints: value } };
       });
       res.json({ ok: true, plannedPoints: value });
     } catch (err) {

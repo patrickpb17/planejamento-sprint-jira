@@ -1,4 +1,4 @@
-import type { BacklogResponse, CapacityConfig, SprintOption, TeamCapacityResponse } from '../types.js';
+import type { BacklogResponse, CapacityConfig, CapacityHistoryEntry, SprintOption, TeamCapacityResponse } from '../types.js';
 
 export class ApiError extends Error {}
 
@@ -93,6 +93,21 @@ export function saveStoryPoints(issueKey: string, storyPoints: number): Promise<
   return request<{ ok: true; storyPoints: number }>(`/backlog/story/${encodeURIComponent(issueKey)}/story-points`, {
     method: 'POST',
     body: JSON.stringify({ storyPoints }),
+  });
+}
+
+export function getCapacityHistory(scopeId: string): Promise<CapacityHistoryEntry[]> {
+  return request<CapacityHistoryEntry[]>(`/team-capacity/${encodeURIComponent(scopeId)}/history`);
+}
+
+export function getAllCapacityHistory(): Promise<CapacityHistoryEntry[]> {
+  return request<CapacityHistoryEntry[]>('/team-capacity/history');
+}
+
+export function saveCapacityHistoryEntry(scopeId: string, startDate: string, endDate: string): Promise<CapacityHistoryEntry> {
+  return request<CapacityHistoryEntry>(`/team-capacity/${encodeURIComponent(scopeId)}/history`, {
+    method: 'POST',
+    body: JSON.stringify({ startDate, endDate }),
   });
 }
 

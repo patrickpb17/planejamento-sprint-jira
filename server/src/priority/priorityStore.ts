@@ -1,24 +1,19 @@
-import { readFile, rename, writeFile } from 'node:fs/promises';
+import type { JsonFileStore } from '../storage/jsonFileStore.js';
 
-/** Ordem de prioridade (chaves de issue, da mais prioritária pra menos) salva localmente por sprint. */
+export const PRIORITY_STATE_FILE = 'priority-order.json';
+
+/** Ordem de prioridade (chaves de issue, da mais prioritária pra menos) por conjunto de sprints. */
 export type PriorityState = Record<string, string[]>;
 
-export async function readPriorityState(path: string): Promise<PriorityState> {
-  try {
-    const raw = await readFile(path, 'utf-8');
-    return JSON.parse(raw) as PriorityState;
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT' || err instanceof SyntaxError) {
-      return {};
-    }
-    throw err;
-  }
+export function readPriorityState(store: JsonFileStore): Promise<PriorityState> {
+  return store.read(PRIORITY_STATE_FILE, {});
 }
 
-export async function writePriorityState(path: string, state: PriorityState): Promise<void> {
-  const tmpPath = `${path}.${process.pid}.${Date.now()}.tmp`;
-  await writeFile(tmpPath, JSON.stringify(state, null, 2) + '\n', 'utf-8');
-  await rename(tmpPath, path);
+export function updatePriorityState(
+  store: JsonFileStore,
+  mutate: (state: PriorityState) => PriorityState,
+): Promise<PriorityState> {
+  return store.update(PRIORITY_STATE_FILE, {}, mutate);
 }
 
 /**

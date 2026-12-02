@@ -94,3 +94,17 @@ export interface TeamCapacityResponse {
   testPointsConverted: number;
   totalPoints: number;
 }
+
+export interface CapacityHistoryEntry {
+  id: string;
+  scopeId: string;
+  savedAt: string;
+  startDate: string;
+  endDate: string;
+  config: CapacityConfig;
+  coding: RoleCapacity;
+  testing: RoleCapacity;
+  testHoursSurplus: number;
+  testPointsConverted: number;
+  totalPoints: number;
+}

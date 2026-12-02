@@ -1,4 +1,6 @@
-import { readFile, rename, writeFile } from 'node:fs/promises';
+import type { JsonFileStore } from '../storage/jsonFileStore.js';
+
+export const CAPACITY_OVERRIDES_FILE = 'team-capacity-overrides.json';
 
 /** Ajustes manuais de presença, por conjunto de sprints (scopeId): sobrepõem o que o calendário
  * de ausências (ou o padrão "disponível") diria pra aquele dia — ex.: uma falta não programada,
@@ -9,20 +11,13 @@ export function overrideKey(role: 'coding' | 'testing', member: string, date: st
   return `${role}|${member}|${date}`;
 }
 
-export async function readCapacityOverrides(path: string): Promise<CapacityOverrides> {
-  try {
-    const raw = await readFile(path, 'utf-8');
-    return JSON.parse(raw) as CapacityOverrides;
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT' || err instanceof SyntaxError) {
-      return {};
-    }
-    throw err;
-  }
+export function readCapacityOverrides(store: JsonFileStore): Promise<CapacityOverrides> {
+  return store.read(CAPACITY_OVERRIDES_FILE, {});
 }
 
-export async function writeCapacityOverrides(path: string, state: CapacityOverrides): Promise<void> {
-  const tmpPath = `${path}.${process.pid}.${Date.now()}.tmp`;
-  await writeFile(tmpPath, JSON.stringify(state, null, 2) + '\n', 'utf-8');
-  await rename(tmpPath, path);
+export function updateCapacityOverrides(
+  store: JsonFileStore,
+  mutate: (current: CapacityOverrides) => CapacityOverrides,
+): Promise<CapacityOverrides> {
+  return store.update(CAPACITY_OVERRIDES_FILE, {}, mutate);
 }
