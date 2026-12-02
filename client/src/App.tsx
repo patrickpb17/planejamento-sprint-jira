@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getConfig } from './api/client.js';
+import { getConfig, getSprints } from './api/client.js';
 import type { SprintOption } from './types.js';
 import SettingsScreen from './components/SettingsScreen.js';
 import SprintPicker from './components/SprintPicker.js';
@@ -14,6 +14,7 @@ type AppState =
 export type Theme = 'light' | 'dark';
 
 const THEME_STORAGE_KEY = 'theme';
+const SPRINT_ID_PARAM = 'sprint';
 
 function getInitialTheme(): Theme {
   const stored = localStorage.getItem(THEME_STORAGE_KEY);
@@ -21,11 +22,28 @@ function getInitialTheme(): Theme {
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
+function readSprintIdsFromUrl(): string[] {
+  const raw = new URLSearchParams(window.location.search).get(SPRINT_ID_PARAM);
+  return raw ? raw.split(',').filter(Boolean) : [];
+}
+
+/** Mantém a sprint escolhida na URL — assim um F5 (ou um link compartilhado) volta direto pro
+ * mesmo backlog, em vez de cair sempre na tela de escolher sprint de novo. */
+function writeSprintIdsToUrl(ids: string[]): void {
+  const url = new URL(window.location.href);
+  if (ids.length > 0) url.searchParams.set(SPRINT_ID_PARAM, ids.join(','));
+  else url.searchParams.delete(SPRINT_ID_PARAM);
+  window.history.replaceState(null, '', url);
+}
+
 export default function App() {
   const [state, setState] = useState<AppState>({ status: 'loading' });
   const [showSettings, setShowSettings] = useState(false);
   const [selectedSprints, setSelectedSprints] = useState<SprintOption[] | null>(null);
   const [theme, setTheme] = useState<Theme>(getInitialTheme);
+  // Começa "true" só quando a URL já traz uma sprint salva — evita piscar a tela de escolher
+  // sprint por um instante antes da restauração terminar.
+  const [restoringFromUrl, setRestoringFromUrl] = useState(() => readSprintIdsFromUrl().length > 0);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -41,8 +59,40 @@ export default function App() {
       .catch((err) => setState({ status: 'error', message: err.message }));
   }, []);
 
+  // Restaura a sprint escolhida a partir da URL (ex.: depois de um F5), buscando a lista de
+  // sprints uma vez pra reconstruir os objetos completos (nome, datas) a partir dos ids salvos.
+  useEffect(() => {
+    if (state.status !== 'ready' || selectedSprints) return;
+    const ids = readSprintIdsFromUrl();
+    if (ids.length === 0) {
+      setRestoringFromUrl(false);
+      return;
+    }
+    getSprints()
+      .then((res) => {
+        const matched = res.sprints.filter((s) => ids.includes(s.id));
+        if (matched.length > 0) setSelectedSprints(matched);
+        else writeSprintIdsToUrl([]); // ids na URL não existem mais (ex.: sprint fechou)
+      })
+      .catch(() => {
+        /* falha ao restaurar — cai na tela normal de escolher sprint */
+      })
+      .finally(() => setRestoringFromUrl(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.status]);
+
   function toggleTheme() {
     setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
+  }
+
+  function pickSprints(sprints: SprintOption[]) {
+    setSelectedSprints(sprints);
+    writeSprintIdsToUrl(sprints.map((s) => s.id));
+  }
+
+  function clearSprints() {
+    setSelectedSprints(null);
+    writeSprintIdsToUrl([]);
   }
 
   if (state.status === 'loading') {
@@ -65,10 +115,14 @@ export default function App() {
     );
   }
 
+  if (restoringFromUrl) {
+    return <CenteredMessage text="Carregando..." />;
+  }
+
   if (!selectedSprints || selectedSprints.length === 0) {
     return (
       <SprintPicker
-        onPick={setSelectedSprints}
+        onPick={pickSprints}
         onOpenSettings={() => setShowSettings(true)}
         theme={theme}
         onToggleTheme={toggleTheme}
@@ -79,7 +133,7 @@ export default function App() {
   return (
     <BacklogBoard
       sprints={selectedSprints}
-      onChangeSprint={() => setSelectedSprints(null)}
+      onChangeSprint={clearSprints}
       onOpenSettings={() => setShowSettings(true)}
       theme={theme}
       onToggleTheme={toggleTheme}
