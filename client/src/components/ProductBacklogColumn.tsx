@@ -86,7 +86,7 @@ export default function ProductBacklogColumn({
       <div>
         <h2 style={{ fontSize: 15, margin: 0 }}>📋 Backlog do Produto</h2>
         <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '4px 0 0' }}>
-          Stories fora de qualquer sprint — arraste pra uma coluna de planejamento pra trazer pro plano
+          Stories fora de qualquer sprint — clique e segure no ⠿ de um card, arraste até uma coluna de planejamento e solte pra trazer pro plano
         </p>
       </div>
 
@@ -153,16 +153,22 @@ function ProductBacklogCard({
         onDragItem(item);
       }}
       onDragEnd={onDragEnd}
-      title={item.key}
+      title={`Arraste "${item.key}" pra uma coluna de planejamento`}
+      style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}
     >
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12.5 }}>
-        <span style={{ fontWeight: 700 }}>{item.key}</span>
-        {item.storyPoints !== null && <span className="tabular-nums">{formatPf(item.storyPoints)} PF</span>}
+      <span style={{ flexShrink: 0, color: 'var(--text-muted)', fontSize: 14, lineHeight: 1, marginTop: 2, cursor: 'grab' }} aria-hidden="true">
+        ⠿
+      </span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12.5 }}>
+          <span style={{ fontWeight: 700 }}>{item.key}</span>
+          {item.storyPoints !== null && <span className="tabular-nums">{formatPf(item.storyPoints)} PF</span>}
+        </div>
+        <p style={{ fontSize: 12.5, margin: '4px 0 0', lineHeight: 1.35 }}>{item.summary}</p>
+        {item.legalRequirement && (
+          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>⚖️ {item.legalRequirement}</span>
+        )}
       </div>
-      <p style={{ fontSize: 12.5, margin: '4px 0 0', lineHeight: 1.35 }}>{item.summary}</p>
-      {item.legalRequirement && (
-        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>⚖️ {item.legalRequirement}</span>
-      )}
     </div>
   );
 }
