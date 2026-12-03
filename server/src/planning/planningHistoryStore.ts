@@ -30,6 +30,19 @@ function entryId(scopeId: string, key: string): string {
   return `${scopeId}::${key}`;
 }
 
+/** Remove entradas do histórico pelos seus ids (`${scopeId}::${key}`, o mesmo formato usado como
+ * chave de cada linha na tela de Planejados) — usado pra "limpar" manualmente o histórico, por story
+ * ou por sprint inteira de uma vez. Se a sprint ainda estiver aberta e a story ainda marcada no plano
+ * dela, a próxima consulta ao backlog dessa sprint volta a trazer a entrada de volta (o histórico
+ * espelha a seleção atual enquanto a sprint está acessível — ver `syncPlanningHistoryWithSelection`). */
+export function removePlanningHistoryEntries(store: JsonFileStore, ids: string[]): Promise<PlanningHistory> {
+  return store.update<PlanningHistory>(PLANNING_HISTORY_FILE, {}, (current) => {
+    const next = { ...current };
+    for (const id of ids) delete next[id];
+    return next;
+  });
+}
+
 export function readPlanningHistory(store: JsonFileStore): Promise<PlanningHistory> {
   return store.read(PLANNING_HISTORY_FILE, {});
 }
@@ -50,7 +63,20 @@ export function syncPlanningHistory(
     }
     const confirmedAt = new Date().toISOString();
     for (const entry of upsert) {
-      next[entryId(scopeId, entry.key)] = { ...entry, scopeId, confirmedAt };
+      // Só os campos de verdade do histórico — nunca espalha o objeto recebido direto (ele pode vir
+      // com campos a mais de quem chamou, ex.: o `BacklogItem` inteiro por engano).
+      next[entryId(scopeId, entry.key)] = {
+        key: entry.key,
+        sprintNames: entry.sprintNames,
+        sprintStartDate: entry.sprintStartDate,
+        summary: entry.summary,
+        status: entry.status,
+        statusCategory: entry.statusCategory,
+        storyPoints: entry.storyPoints,
+        group: entry.group,
+        scopeId,
+        confirmedAt,
+      };
     }
     return next;
   });

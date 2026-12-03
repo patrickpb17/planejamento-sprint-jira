@@ -121,7 +121,12 @@ export default function BacklogBoard({
     selected: boolean,
   ) {
     if (selected) {
-      syncPlanningHistory(scopeId, [{ ...item, ...sprintContext() }], []).catch(() => {
+      // Só os campos que o histórico de verdade usa — passar o `BacklogItem` inteiro aqui (que tem
+      // bem mais campos que o exigido por este parâmetro) vazava url/sprintId/selected/etc. pro
+      // histórico salvo, já que o spread copia tudo que o objeto realmente tem, não só o que o tipo
+      // declarado exige.
+      const { key, summary, status, statusCategory, storyPoints, group } = item;
+      syncPlanningHistory(scopeId, [{ key, summary, status, statusCategory, storyPoints, group, ...sprintContext() }], []).catch(() => {
         /* falha ao sincronizar o histórico não impede a seleção em si */
       });
     } else {

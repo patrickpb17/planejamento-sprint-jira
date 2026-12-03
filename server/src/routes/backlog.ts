@@ -13,7 +13,12 @@ import {
 } from '../planning/planningStore.js';
 import { updateStoryPoints } from '../jira/updateStoryPoints.js';
 import { assignIssueToSprint, unassignIssueFromSprint } from '../jira/updateIssueSprint.js';
-import { readPlanningHistory, syncPlanningHistory, type PlanningHistoryEntry } from '../planning/planningHistoryStore.js';
+import {
+  readPlanningHistory,
+  syncPlanningHistory,
+  removePlanningHistoryEntries,
+  type PlanningHistoryEntry,
+} from '../planning/planningHistoryStore.js';
 import type { JsonFileStore } from '../storage/jsonFileStore.js';
 
 function isValidHistoryEntry(value: unknown): value is Omit<PlanningHistoryEntry, 'scopeId' | 'confirmedAt'> {
@@ -299,6 +304,21 @@ export function backlogRouter(configPath: string, store: JsonFileStore): Router 
   router.get('/planning-history', async (_req, res) => {
     const history = await readPlanningHistory(store);
     res.json({ items: Object.values(history) });
+  });
+
+  router.post('/planning-history/remove', async (req, res) => {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.filter((v: unknown) => typeof v === 'string') : [];
+    if (ids.length === 0) {
+      res.status(400).json({ error: 'Informe "ids" (lista de ids de entradas do histórico).' });
+      return;
+    }
+
+    try {
+      await removePlanningHistoryEntries(store, ids);
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Erro ao remover do histórico.' });
+    }
   });
 
   router.post('/backlog/:scopeId/planning-history/sync', async (req, res) => {

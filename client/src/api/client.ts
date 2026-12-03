@@ -175,6 +175,16 @@ export function getPlanningHistory(): Promise<{ items: PlanningHistoryEntry[] }>
   return request<{ items: PlanningHistoryEntry[] }>('/planning-history');
 }
 
+/** `ids` no formato `${scopeId}::${key}` — o mesmo usado como `key` de cada linha na tela de
+ * Planejados. Remove do histórico; se a sprint ainda estiver aberta e a story ainda marcada no plano
+ * dela, a entrada pode voltar sozinha na próxima vez que o backlog dessa sprint for consultado. */
+export function removePlanningHistoryEntries(ids: string[]): Promise<{ ok: true }> {
+  return request<{ ok: true }>('/planning-history/remove', {
+    method: 'POST',
+    body: JSON.stringify({ ids }),
+  });
+}
+
 export function syncPlanningHistory(
   scopeId: string,
   upsert: Omit<PlanningHistoryEntry, 'scopeId' | 'confirmedAt'>[],
