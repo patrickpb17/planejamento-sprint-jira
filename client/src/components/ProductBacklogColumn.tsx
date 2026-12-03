@@ -19,6 +19,7 @@ export default function ProductBacklogColumn({
   onDragEnd,
   onAdd,
   error,
+  scopeKeys,
 }: {
   projectKey: string | null;
   onDragItem: (item: ProductBacklogItem) => void;
@@ -29,6 +30,10 @@ export default function ProductBacklogColumn({
   /** Erro da última tentativa de trazer um item pro plano (arraste ou botão) — antes isso falhava
    * em silêncio. */
   error: string | null;
+  /** Chaves das stories já trazidas pra este escopo (Backlog ou Planejado) — o Jira não sabe disso
+   * (elas continuam sem sprint real atribuída), então sem isso elas nunca saem desta lista mesmo
+   * depois de trazidas, dando a impressão de que o clique/arraste não fez nada. */
+  scopeKeys: Set<string>;
 }) {
   const [prioritized, setPrioritized] = useState<ProductBacklogItem[] | null>(null);
   const [prioritizedError, setPrioritizedError] = useState<string | null>(null);
@@ -89,6 +94,9 @@ export default function ProductBacklogColumn({
 
   if (!projectKey) return null;
 
+  const visiblePrioritized = prioritized?.filter((item) => !scopeKeys.has(item.key)) ?? null;
+  const visibleAvailable = available.filter((item) => !scopeKeys.has(item.key));
+
   return (
     <div style={{ flex: 1, minWidth: 300, display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div>
@@ -107,9 +115,9 @@ export default function ProductBacklogColumn({
         <section style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <h3 style={{ fontSize: 12.5, margin: 0, color: 'var(--text-secondary)' }}>📌 Priorizadas (ordem do Jira)</h3>
           {prioritizedError && <p style={{ fontSize: 12, color: 'var(--status-critical)', margin: 0 }}>{prioritizedError}</p>}
-          {prioritized === null && !prioritizedError && <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Carregando...</p>}
-          {prioritized?.length === 0 && <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Nenhuma story priorizada.</p>}
-          {prioritized?.map((item) => (
+          {visiblePrioritized === null && !prioritizedError && <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Carregando...</p>}
+          {visiblePrioritized?.length === 0 && <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Nenhuma story priorizada.</p>}
+          {visiblePrioritized?.map((item) => (
             <ProductBacklogCard key={item.key} item={item} onDragItem={onDragItem} onDragEnd={onDragEnd} onAdd={onAdd} />
           ))}
         </section>
@@ -127,10 +135,10 @@ export default function ProductBacklogColumn({
           />
           {availableError && <p style={{ fontSize: 12, color: 'var(--status-critical)', margin: 0 }}>{availableError}</p>}
           {loadingAvailable && <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Buscando...</p>}
-          {!loadingAvailable && available.length === 0 && !availableError && (
+          {!loadingAvailable && visibleAvailable.length === 0 && !availableError && (
             <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Nenhuma story encontrada.</p>
           )}
-          {available.map((item) => (
+          {visibleAvailable.map((item) => (
             <ProductBacklogCard key={item.key} item={item} onDragItem={onDragItem} onDragEnd={onDragEnd} onAdd={onAdd} />
           ))}
           {hasMore && (

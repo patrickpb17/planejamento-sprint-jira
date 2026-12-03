@@ -374,6 +374,11 @@ export default function BacklogBoard({
     return items.some((i) => confirmed.has(i.key) !== pendingKeys.has(i.key));
   }, [items, pendingKeys]);
 
+  // Precisa vir antes dos retornos condicionais abaixo (loading/erro) — um Hook chamado depois de
+  // um "return" condicional quebra a ordem dos Hooks entre renders e derruba o componente inteiro
+  // (tela em branco) assim que o estado muda de "loading" pra "loaded".
+  const scopeKeys = useMemo(() => new Set((items ?? []).map((i) => i.key)), [items]);
+
   if (state.status === 'loading') {
     return <CenteredMessage text="Buscando o backlog no Jira..." />;
   }
@@ -506,6 +511,7 @@ export default function BacklogBoard({
           }}
           onAdd={(item, toPlanned) => handleAddFromProductBacklog(item, toPlanned ? 'planejado-legislacao' : 'backlog-legislacao')}
           error={productBacklogError}
+          scopeKeys={scopeKeys}
         />
         <Column
           column="backlog-legislacao"
