@@ -90,7 +90,11 @@ export default function ProductBacklogColumn({
         </p>
       </div>
 
-      <div style={{ flex: 1, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {/* Sem scroll interno próprio (ao contrário do resto do layout de board) — um scroll aninhado
+          aqui competia com o gesto nativo de arrastar, e o navegador não chegava a iniciar o drag
+          (nenhum feedback visual, nem o cursor mudava). Cresce junto com o scroll geral da tela,
+          igual as outras colunas. */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <section style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <h3 style={{ fontSize: 12.5, margin: 0, color: 'var(--text-secondary)' }}>📌 Priorizadas (ordem do Jira)</h3>
           {prioritizedError && <p style={{ fontSize: 12, color: 'var(--status-critical)', margin: 0 }}>{prioritizedError}</p>}
