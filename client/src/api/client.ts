@@ -97,6 +97,19 @@ export function computeTeamCapacity(scopeId: string, startDate: string, endDate:
   });
 }
 
+/** Mesmo cálculo de `computeTeamCapacity`, mas com config/time/período informados na hora, sem
+ * depender da configuração ao vivo — usado pra editar um planejamento já salvo no histórico. */
+export function previewTeamCapacity(
+  config: CapacityConfig,
+  startDate: string,
+  endDate: string,
+): Promise<TeamCapacityResponse> {
+  return request<TeamCapacityResponse>('/team-capacity/preview', {
+    method: 'POST',
+    body: JSON.stringify({ ...config, startDate, endDate }),
+  });
+}
+
 export function saveStoryPoints(issueKey: string, storyPoints: number): Promise<{ ok: true; storyPoints: number }> {
   return request<{ ok: true; storyPoints: number }>(`/backlog/story/${encodeURIComponent(issueKey)}/story-points`, {
     method: 'POST',
@@ -121,7 +134,7 @@ export function saveCapacityHistoryEntry(scopeId: string, startDate: string, end
 
 export function updateCapacityHistoryEntry(
   id: string,
-  patch: Partial<{ startDate: string; endDate: string; totalPoints: number }>,
+  patch: Partial<Omit<CapacityHistoryEntry, 'id' | 'savedAt' | 'scopeId'>>,
 ): Promise<CapacityHistoryEntry> {
   return request<CapacityHistoryEntry>(`/team-capacity/history/${encodeURIComponent(id)}`, {
     method: 'POST',

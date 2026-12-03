@@ -42,6 +42,9 @@ export interface RawBacklogStory {
   assignee: string | null;
   sprintId: string;
   sprintName: string;
+  /** Data de início da sprint de origem (YYYY-MM-DD) — usada só pra ordenar o histórico de
+   * planejamento ("mais recente primeiro"), não aparece na tela de backlog em si. */
+  sprintStartDate: string;
 }
 
 /** Entre as sprints do campo "Sprint" de uma issue, acha a que bate com alguma das sprints pedidas
@@ -50,11 +53,11 @@ export interface RawBacklogStory {
 function resolveRequestedSprint(
   raw: string[] | undefined,
   requestedIds: Set<string>,
-): { id: string; name: string } {
+): { id: string; name: string; startDate: string } {
   const parsed = parseAllSprintFields(raw);
   const match = parsed.find((s) => requestedIds.has(s.id));
   const chosen = match ?? parsed[parsed.length - 1];
-  return chosen ? { id: chosen.id, name: chosen.name } : { id: '', name: '' };
+  return chosen ? { id: chosen.id, name: chosen.name, startDate: chosen.startDate } : { id: '', name: '', startDate: '' };
 }
 
 /** Busca as Stories de uma ou mais sprints (pelos ids do Jira) de uma vertical, com PF, exigência
@@ -88,6 +91,8 @@ export async function fetchBacklogStories(
   return fetchStoryDetails(storyHits, extraInfoByKey, baseUrl, credentials);
 }
 
+const EMPTY_SPRINT = { id: '', name: '', startDate: '' };
+
 /** Busca Stories por chave explícita (não por sprint) — usado pra trazer pro backlog de uma sprint
  * itens puxados do backlog geral do produto (que não estão em nenhuma sprint no Jira), mantendo o
  * mesmo formato/estratégia de busca das demais. `sprintId`/`sprintName` sempre vêm vazios, já que
@@ -107,7 +112,7 @@ export async function fetchStoriesByKeys(keys: string[], credentials: JiraCreden
       {
         legalRequirement: hit.customfield_10212?.value ?? null,
         legalDeadline: hit.customfield_21800 ?? null,
-        sprint: { id: '', name: '' },
+        sprint: EMPTY_SPRINT,
       },
     ]),
   );
@@ -117,7 +122,10 @@ export async function fetchStoriesByKeys(keys: string[], credentials: JiraCreden
 
 async function fetchStoryDetails(
   storyHits: StorySearchHit[],
-  extraInfoByKey: Map<string, { legalRequirement: string | null; legalDeadline: string | null; sprint: { id: string; name: string } }>,
+  extraInfoByKey: Map<
+    string,
+    { legalRequirement: string | null; legalDeadline: string | null; sprint: { id: string; name: string; startDate: string } }
+  >,
   baseUrl: string,
   credentials: JiraCredentials,
 ): Promise<RawBacklogStory[]> {
@@ -148,6 +156,7 @@ async function fetchStoryDetails(
       assignee: story.assignee ?? null,
       sprintId: extra?.sprint.id ?? '',
       sprintName: extra?.sprint.name ?? '',
+      sprintStartDate: extra?.sprint.startDate ?? '',
     });
   }
   return result;

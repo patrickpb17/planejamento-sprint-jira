@@ -16,6 +16,7 @@ function story(overrides: Partial<RawBacklogStory> & { key: string }): RawBacklo
     assignee: null,
     sprintId: '1',
     sprintName: 'Sprint 1',
+    sprintStartDate: '2026-01-01',
     ...overrides,
   };
 }

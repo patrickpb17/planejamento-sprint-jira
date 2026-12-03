@@ -34,10 +34,11 @@ export async function appendCapacityHistoryEntry(
   return full;
 }
 
-export type CapacityHistoryEntryPatch = Partial<Pick<CapacityHistoryEntry, 'startDate' | 'endDate' | 'totalPoints'>>;
+export type CapacityHistoryEntryPatch = Partial<Omit<CapacityHistoryEntry, 'id' | 'savedAt' | 'scopeId'>>;
 
-/** Corrige um planejamento já salvo (ex.: período ou total errado) sem recalcular do zero — o
- * resto do retrato (time, config, breakdown) fica como estava quando foi salvo. */
+/** Corrige um planejamento já salvo — tanto uma correção pontual (só período ou total) quanto a
+ * edição completa (config, time e grade recalculados do zero, mesmas opções de quando se cadastra
+ * uma capacidade). Os campos não informados ficam como estavam. */
 export async function updateCapacityHistoryEntry(
   store: JsonFileStore,
   id: string,

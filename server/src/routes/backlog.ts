@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { readConfig } from '../config/configStore.js';
-import { fetchBacklogStories, fetchStoriesByKeys } from '../jira/fetchBacklog.js';
+import { fetchBacklogStories, fetchStoriesByKeys, type RawBacklogStory } from '../jira/fetchBacklog.js';
+import type { BacklogItem } from '../domain/types.js';
 import { buildBacklog } from '../compute/backlogTotals.js';
 import { readPriorityState, updatePriorityState } from '../priority/priorityStore.js';
 import { readProductBacklogExtras, addProductBacklogExtra } from '../backlog/productBacklogExtrasStore.js';
@@ -27,6 +28,48 @@ function isValidHistoryEntry(value: unknown): value is Omit<PlanningHistoryEntry
     (v.storyPoints === null || typeof v.storyPoints === 'number') &&
     (v.group === 'legislacao' || v.group === 'melhoria')
   );
+}
+
+/** Mantém o histórico de planejamento sincronizado com a seleção atual — toda vez que o backlog
+ * de um escopo é consultado, cada story selecionada entra/atualiza no histórico (com o contexto da
+ * sprint de onde ela veio de verdade, ou de uma outra story do mesmo escopo pra itens puxados do
+ * backlog do produto, que não têm sprint própria) e cada uma que não está mais selecionada sai. */
+async function syncPlanningHistoryWithSelection(
+  store: JsonFileStore,
+  scopeId: string,
+  items: BacklogItem[],
+  stories: RawBacklogStory[],
+): Promise<void> {
+  const storyByKey = new Map(stories.map((s) => [s.key, s]));
+  const fallbackStory = stories.find((s) => s.sprintStartDate);
+
+  const upsert = items
+    .filter((item) => item.selected)
+    .map((item) => {
+      const story = storyByKey.get(item.key);
+      const sprintNames = story?.sprintName || fallbackStory?.sprintName || '';
+      const sprintStartDate = story?.sprintStartDate || fallbackStory?.sprintStartDate || '';
+      return {
+        key: item.key,
+        sprintNames,
+        sprintStartDate,
+        summary: item.summary,
+        status: item.status,
+        statusCategory: item.statusCategory,
+        storyPoints: item.storyPoints,
+        group: item.group,
+      };
+    });
+
+  const selectedKeys = new Set(upsert.map((e) => e.key));
+  const existingKeysForScope = Object.values(await readPlanningHistory(store))
+    .filter((e) => e.scopeId === scopeId)
+    .map((e) => e.key);
+  const remove = existingKeysForScope.filter((key) => !selectedKeys.has(key));
+
+  if (upsert.length > 0 || remove.length > 0) {
+    await syncPlanningHistory(store, scopeId, upsert, remove);
+  }
 }
 
 /** Um conjunto de sprints combinado é identificado por essa chave (ids ordenados e unidos) — usada
@@ -81,6 +124,14 @@ export function backlogRouter(configPath: string, store: JsonFileStore): Router 
         selectedKeys: planningState.selectedKeys,
         hoursPerPf,
       });
+
+      // Espelha o histórico de planejamento com o que está selecionado agora — assim toda history
+      // reflete o estado real, mesmo pra itens que já estavam planejados antes dessa funcionalidade
+      // existir (não dependia de um "Confirmar" acontecer pra aparecer lá).
+      syncPlanningHistoryWithSelection(store, scopeId, items, stories).catch((err) => {
+        console.error('[backlog] Falha ao sincronizar o histórico de planejamento:', err instanceof Error ? err.message : err);
+      });
+
       res.json({ scopeId, items, totals, hoursPerPf, plannedPoints: planningState.plannedPoints });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Erro desconhecido ao buscar o backlog no Jira.';

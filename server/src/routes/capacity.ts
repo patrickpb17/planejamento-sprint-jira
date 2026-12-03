@@ -7,6 +7,7 @@ import {
   deleteCapacityHistoryEntry,
   readCapacityHistory,
   updateCapacityHistoryEntry,
+  type CapacityHistoryEntryPatch,
 } from '../capacity/teamCapacityHistoryStore.js';
 import { buildRoster } from '../capacity/buildRoster.js';
 import { workingDaysInRange } from '../compute/workingDays.js';
@@ -54,6 +55,60 @@ async function computeCapacityForScope(store: JsonFileStore, scopeId: string, st
   };
 }
 
+/** Mesma conta de `computeCapacityForScope`, mas com config/time/período informados na hora —
+ * usada pra editar um planejamento já salvo no histórico (mesmas opções de quando se cadastra uma
+ * capacidade, só que operando num retrato antigo em vez da configuração/overrides ao vivo). Usa o
+ * calendário de ausências de hoje como ponto de partida — como é um retrato velho sendo corrigido,
+ * não dá pra saber os ajustes manuais (overrides) daquela época, então começa sem nenhum e a pessoa
+ * ajusta a grade de novo se precisar. */
+async function computeCapacityPreview(
+  store: JsonFileStore,
+  config: CapacityConfig,
+  codingMemberNames: string[],
+  testingMemberNames: string[],
+  startDate: string,
+  endDate: string,
+) {
+  const dates = workingDaysInRange(startDate, endDate);
+  const absenceEvents = await readAbsenceSnapshot(store);
+
+  const codingMembers = buildRoster('coding', codingMemberNames, dates, absenceEvents, {});
+  const testingMembers = buildRoster('testing', testingMemberNames, dates, absenceEvents, {});
+  const result = computeTeamCapacity(config, codingMembers, testingMembers);
+
+  return {
+    workingDays: dates,
+    config,
+    coding: { ...result.coding, members: codingMembers },
+    testing: { ...result.testing, members: testingMembers },
+    testHoursSurplus: result.testHoursSurplus,
+    testPointsConverted: result.testPointsConverted,
+    totalPoints: result.totalPoints,
+  };
+}
+
+function parseCapacityConfigBody(body: Record<string, unknown>): CapacityConfig | null {
+  const hoursPerDay = parsePositiveNumber(body.hoursPerDay);
+  const hoursPerPointCoding = parsePositiveNumber(body.hoursPerPointCoding);
+  const hoursPerPointTest = parsePositiveNumber(body.hoursPerPointTest);
+  const incidentsPercent = parsePercent(body.incidentsPercent);
+  const reworkPercent = parsePercent(body.reworkPercent);
+  const codingMembers = parseMemberList(body.codingMembers);
+  const testingMembers = parseMemberList(body.testingMembers);
+  if (
+    hoursPerDay === undefined ||
+    hoursPerPointCoding === undefined ||
+    hoursPerPointTest === undefined ||
+    incidentsPercent === undefined ||
+    reworkPercent === undefined ||
+    codingMembers === undefined ||
+    testingMembers === undefined
+  ) {
+    return null;
+  }
+  return { hoursPerDay, hoursPerPointCoding, hoursPerPointTest, incidentsPercent, reworkPercent, codingMembers, testingMembers };
+}
+
 export function capacityRouter(store: JsonFileStore): Router {
   const router = Router();
 
@@ -96,6 +151,27 @@ export function capacityRouter(store: JsonFileStore): Router {
     }
   });
 
+  router.post('/team-capacity/preview', async (req, res) => {
+    const body = req.body ?? {};
+    const startDate = typeof body.startDate === 'string' ? body.startDate : '';
+    const endDate = typeof body.endDate === 'string' ? body.endDate : '';
+    if (!isIsoDate(startDate) || !isIsoDate(endDate) || endDate < startDate) {
+      res.status(400).json({ error: 'Informe "startDate" e "endDate" (AAAA-MM-DD), com a data fim igual ou depois da data início.' });
+      return;
+    }
+    const config = parseCapacityConfigBody(body);
+    if (!config) {
+      res.status(400).json({ error: 'Informe horas por dia, H/PT codificação, H/PT teste, % incidentes, % retrabalho e os times.' });
+      return;
+    }
+
+    try {
+      res.json(await computeCapacityPreview(store, config, config.codingMembers, config.testingMembers, startDate, endDate));
+    } catch (err) {
+      res.status(502).json({ error: err instanceof Error ? err.message : 'Erro ao calcular a prévia de capacidade.' });
+    }
+  });
+
   router.get('/team-capacity/history', async (_req, res) => {
     res.json(await readCapacityHistory(store));
   });
@@ -127,7 +203,7 @@ export function capacityRouter(store: JsonFileStore): Router {
   router.post('/team-capacity/history/:id', async (req, res) => {
     const { id } = req.params;
     const body = req.body ?? {};
-    const patch: { startDate?: string; endDate?: string; totalPoints?: number } = {};
+    const patch: CapacityHistoryEntryPatch = {};
 
     if (body.startDate !== undefined) {
       if (!isIsoDate(body.startDate)) {
@@ -153,6 +229,21 @@ export function capacityRouter(store: JsonFileStore): Router {
     if (patch.startDate && patch.endDate && patch.endDate < patch.startDate) {
       res.status(400).json({ error: 'A data fim deve ser igual ou depois da data início.' });
       return;
+    }
+
+    // Edição completa (vinda da tela de editar planejamento, que recalcula com as mesmas opções de
+    // cadastrar uma capacidade) — substitui config/time/breakdown inteiros, não só período/total.
+    if (body.config !== undefined || body.coding !== undefined || body.testing !== undefined) {
+      const config = parseCapacityConfigBody(body.config ?? {});
+      if (!config || !body.coding || !body.testing || typeof body.testHoursSurplus !== 'number' || typeof body.testPointsConverted !== 'number') {
+        res.status(400).json({ error: 'Retrato completo inválido — informe config, coding, testing, testHoursSurplus e testPointsConverted.' });
+        return;
+      }
+      patch.config = config;
+      patch.coding = body.coding;
+      patch.testing = body.testing;
+      patch.testHoursSurplus = body.testHoursSurplus;
+      patch.testPointsConverted = body.testPointsConverted;
     }
 
     try {

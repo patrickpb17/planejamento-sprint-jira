@@ -186,8 +186,10 @@ export default function BacklogBoard({
   function handleAddFromProductBacklog(item: ProductBacklogItem, column: BacklogColumn) {
     if (!scopeId || !items) return;
     if (items.some((i) => i.key === item.key)) return;
+    // O grupo (Exigência Legal/Melhoria) vem sempre da própria story, não da coluna onde ela foi
+    // solta — soltar uma EL na coluna de Melhoria (ou vice-versa) ainda assim manda ela pro grupo
+    // certo; só o lado Backlog/Planejado é que vem de onde foi soltada.
     const group = item.legalRequirement !== null ? 'legislacao' : 'melhoria';
-    if (columnGroup(column) !== group) return;
     const selected = isPlannedColumn(column);
 
     addProductBacklogItem(scopeId, item.key)
