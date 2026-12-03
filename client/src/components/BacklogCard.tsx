@@ -56,9 +56,9 @@ export default function BacklogCard({
   /** Move na hora pra Planejado, ou de volta pro Backlog (mesmo grupo) — sem precisar marcar o
    * checkbox e confirmar. */
   onMove: () => void;
-  /** Só vem preenchido pra itens trazidos do backlog do produto (sem sprint própria no Jira) — remove
-   * do plano e devolve pro backlog do produto. `null` esconde o botão pros demais itens. */
-  onRemoveFromScope: (() => void) | null;
+  /** Remove do plano desta sprint e devolve pro Backlog do Produto — vale pra qualquer card; pra um
+   * item que já estava de fato na sprint no Jira, isso também limpa a sprint real da issue. */
+  onRemoveFromScope: () => void;
 }) {
   const statusColor = STATUS_CATEGORY_COLOR[item.statusCategory] ?? 'var(--text-muted)';
 
@@ -191,16 +191,14 @@ export default function BacklogCard({
         >
           {isPlanned ? '↩️ Voltar pro Backlog' : '✅ Planejar'}
         </button>
-        {onRemoveFromScope && (
-          <button
-            type="button"
-            onClick={onRemoveFromScope}
-            title="Remove do plano desta sprint e devolve pro Backlog do Produto"
-            style={removeButtonStyle}
-          >
-            🗑️ Remover do plano
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={onRemoveFromScope}
+          title="Remove do plano desta sprint e devolve pro Backlog do Produto"
+          style={removeButtonStyle}
+        >
+          🗑️ Remover do plano
+        </button>
       </div>
     </div>
   );

@@ -194,11 +194,19 @@ export default function BacklogBoard({
     syncHistoryForOne(scopeId, item, toPlanned);
   }
 
-  /** Remove do plano desta sprint um item que tinha sido trazido do backlog geral do produto,
-   * devolvendo-o pra lá — só faz sentido pra quem veio de lá (`fromProductBacklog`), já que os demais
-   * estão de fato na sprint lá desde sempre e "voltar pro backlog do produto" não existe pra eles. */
+  /** Remove do plano desta sprint um item, devolvendo-o pro Backlog do Produto — vale pra qualquer
+   * card, não só quem já tinha vindo de lá: pra um item que já estava de fato na sprint no Jira, isso
+   * também limpa a sprint real da issue (mesma chamada do servidor), por isso pede confirmação antes
+   * nesse caso (pra quem já veio do Backlog do Produto nesta sessão, sem confirmação — ação mais leve,
+   * já que foi o próprio usuário que acabou de trazer). */
   function handleRemoveFromScope(item: BacklogItem) {
-    if (!scopeId || !items || !item.fromProductBacklog) return;
+    if (!scopeId || !items) return;
+    if (!item.fromProductBacklog) {
+      const ok = window.confirm(
+        `"${item.key}" já está de fato nesta sprint no Jira. Remover do plano também vai limpar a sprint dela lá, devolvendo-a pro Backlog do Produto. Confirma?`,
+      );
+      if (!ok) return;
+    }
     setItems(items.filter((i) => i.key !== item.key));
     setPendingKeys((current) => {
       const next = new Set(current);
@@ -834,7 +842,7 @@ function Column({
             onEditStoryPoints={(storyPoints) => onEditStoryPoints(item.key, storyPoints)}
             isPlanned={isPlanned}
             onMove={() => onMoveSelection(item, !isPlanned)}
-            onRemoveFromScope={item.fromProductBacklog ? () => onRemoveFromScope(item) : null}
+            onRemoveFromScope={() => onRemoveFromScope(item)}
           />
         ))}
       </div>
