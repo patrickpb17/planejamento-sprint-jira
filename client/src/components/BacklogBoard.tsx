@@ -185,7 +185,12 @@ export default function BacklogBoard({
    * precisa recarregar o backlog depois, já que o item ainda não existe em `items` (o Jira não o
    * devolve na busca por sprint até ele de fato entrar numa). */
   function handleAddFromProductBacklog(item: ProductBacklogItem, column: BacklogColumn) {
-    if (!scopeId || !items) return;
+    if (!scopeId || !items) {
+      // Não devia acontecer (os botões só aparecem depois do backlog carregar), mas sem isso essa
+      // função saía calada — exatamente "clicar e não acontecer nada, nem erro".
+      setProductBacklogError('A tela ainda não terminou de carregar — tenta de novo em alguns segundos.');
+      return;
+    }
     // O grupo (Exigência Legal/Melhoria) vem sempre da própria story, não da coluna onde ela foi
     // solta — soltar uma EL na coluna de Melhoria (ou vice-versa) ainda assim manda ela pro grupo
     // certo; só o lado Backlog/Planejado é que vem de onde foi soltada.
@@ -199,7 +204,12 @@ export default function BacklogBoard({
     // Jira — pedir tudo de novo a cada clique é lento e dava a impressão de "não aconteceu nada".
     // Se a chamada ao servidor falhar, desfaz a mudança local e mostra o erro.
     if (existing) {
-      if (existing.selected === selected) return;
+      if (existing.selected === selected) {
+        // Já está exatamente nesse estado — sem isso, o clique saía calado (nada muda, nenhum
+        // aviso), dando a falsa impressão de que o botão não fazia nada.
+        setProductBacklogError(`"${item.key}" já está em ${selected ? 'Planejado' : 'Backlog'} nesta sprint.`);
+        return;
+      }
       setItems(items.map((i) => (i.key === item.key ? { ...i, selected } : i)));
     } else {
       const placeholder: BacklogItem = {
