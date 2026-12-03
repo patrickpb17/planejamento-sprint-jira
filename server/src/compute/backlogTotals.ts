@@ -16,6 +16,8 @@ export interface BuildBacklogInput {
   selectedKeys: string[];
   /** Horas de trabalho por ponto de função, usadas pra calcular as horas do plano selecionado. */
   hoursPerPf: number;
+  /** Chaves trazidas pro plano desta sprint pelo Backlog do Produto — vira `item.fromProductBacklog`. */
+  productBacklogExtraKeys: Set<string>;
 }
 
 /** Monta os itens do backlog (aplicando a ordem de prioridade salva) e os totais agregados —
@@ -50,6 +52,7 @@ export function buildBacklog(stories: RawBacklogStory[], input: BuildBacklogInpu
       selected: selectedSet.has(key),
       sprintId: story.sprintId,
       sprintName: story.sprintName,
+      fromProductBacklog: input.productBacklogExtraKeys.has(key),
     };
   });
 

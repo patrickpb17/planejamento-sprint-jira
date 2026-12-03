@@ -190,10 +190,10 @@ export default function BacklogBoard({
   }
 
   /** Remove do plano desta sprint um item que tinha sido trazido do backlog geral do produto,
-   * devolvendo-o pra lá — só faz sentido pra itens sem sprint própria no Jira (`sprintId === ''`),
-   * já que os demais estão de fato na sprint lá e "voltar pro backlog do produto" não existe pra eles. */
+   * devolvendo-o pra lá — só faz sentido pra quem veio de lá (`fromProductBacklog`), já que os demais
+   * estão de fato na sprint lá desde sempre e "voltar pro backlog do produto" não existe pra eles. */
   function handleRemoveFromScope(item: BacklogItem) {
-    if (!scopeId || !items || item.sprintId !== '') return;
+    if (!scopeId || !items || !item.fromProductBacklog) return;
     setItems(items.filter((i) => i.key !== item.key));
     setPendingKeys((current) => {
       const next = new Set(current);
@@ -210,9 +210,18 @@ export default function BacklogBoard({
     });
   }
 
+  /** Quando dá pra saber, sem ambiguidade, qual sprint de verdade no Jira a story deve entrar: a
+   * única selecionada, ou a que estiver ativa entre as selecionadas (caso o painel unifique mais de
+   * uma). `null` quando não dá — nesse caso o item entra só no plano deste painel, sem ir pro Jira. */
+  const targetJiraSprintId = useMemo(() => {
+    const active = sprints.find((s) => s.state === 'ACTIVE');
+    if (active) return active.id;
+    return sprints.length === 1 ? sprints[0]!.id : null;
+  }, [sprints]);
+
   /** Traz uma story do backlog geral do produto (fora de qualquer sprint) pro plano desta sprint —
-   * precisa recarregar o backlog depois, já que o item ainda não existe em `items` (o Jira não o
-   * devolve na busca por sprint até ele de fato entrar numa). */
+   * atribui a sprint de verdade no Jira quando dá (ver `targetJiraSprintId`) e recarrega o backlog
+   * depois, já que o item ainda não existia em `items`. */
   function handleAddFromProductBacklog(item: ProductBacklogItem, column: BacklogColumn) {
     if (!scopeId || !items) {
       // Não devia acontecer (os botões só aparecem depois do backlog carregar), mas sem isso essa
@@ -258,6 +267,7 @@ export default function BacklogBoard({
         selected,
         sprintId: '',
         sprintName: '',
+        fromProductBacklog: true,
       };
       setItems([...items, placeholder]);
     }
@@ -268,7 +278,14 @@ export default function BacklogBoard({
       return next;
     });
 
-    const ensureInScope = existing ? Promise.resolve() : addProductBacklogItem(scopeId, item.key);
+    if (!existing && !targetJiraSprintId) {
+      // Não bloqueia o resto da ação, só avisa — item continua entrando no plano deste painel.
+      setProductBacklogError(
+        `"${item.key}" entrou só neste plano — pra também virar sprint de verdade no Jira, selecione uma única sprint (ou garanta que só uma das selecionadas esteja ativa).`,
+      );
+    }
+
+    const ensureInScope = existing ? Promise.resolve() : addProductBacklogItem(scopeId, item.key, targetJiraSprintId ?? undefined);
     ensureInScope
       .then(() => saveSelection(scopeId, item.key, selected))
       .then(() => {
@@ -807,7 +824,7 @@ function Column({
             onEditStoryPoints={(storyPoints) => onEditStoryPoints(item.key, storyPoints)}
             isPlanned={isPlanned}
             onMove={() => onMoveSelection(item, !isPlanned)}
-            onRemoveFromScope={item.sprintId === '' ? () => onRemoveFromScope(item) : null}
+            onRemoveFromScope={item.fromProductBacklog ? () => onRemoveFromScope(item) : null}
           />
         ))}
       </div>

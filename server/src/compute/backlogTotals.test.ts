@@ -22,7 +22,7 @@ function story(overrides: Partial<RawBacklogStory> & { key: string }): RawBacklo
 }
 
 function input(overrides: Partial<BuildBacklogInput> = {}): BuildBacklogInput {
-  return { savedOrder: undefined, selectedKeys: [], hoursPerPf: 4, ...overrides };
+  return { savedOrder: undefined, selectedKeys: [], hoursPerPf: 4, productBacklogExtraKeys: new Set(), ...overrides };
 }
 
 describe('buildBacklog', () => {
@@ -89,5 +89,15 @@ describe('buildBacklog', () => {
     const { totals } = buildBacklog([story({ key: 'A-1', storyPoints: null })], input({ selectedKeys: ['A-1'], hoursPerPf: 4 }));
 
     expect(totals.plan).toEqual({ count: 1, totalPf: 0, totalHours: 0 });
+  });
+
+  test('marks fromProductBacklog only for stories brought in via the product backlog', () => {
+    const { items } = buildBacklog(
+      [story({ key: 'A-1' }), story({ key: 'A-2' })],
+      input({ productBacklogExtraKeys: new Set(['A-1']) }),
+    );
+
+    expect(items.find((i) => i.key === 'A-1')?.fromProductBacklog).toBe(true);
+    expect(items.find((i) => i.key === 'A-2')?.fromProductBacklog).toBe(false);
   });
 });

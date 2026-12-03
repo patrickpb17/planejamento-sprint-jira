@@ -25,6 +25,9 @@ export interface BacklogItem {
   selected: boolean;
   sprintId: string;
   sprintName: string;
+  /** Se foi trazida pro plano desta sprint pelo Backlog do Produto (em vez de já estar na sprint no
+   * Jira) — controla o botão "Remover do plano", que só faz sentido pra essas. */
+  fromProductBacklog: boolean;
 }
 
 export interface GroupTotals {

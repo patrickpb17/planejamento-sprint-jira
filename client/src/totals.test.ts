@@ -19,6 +19,7 @@ function item(overrides: Partial<BacklogItem> & { key: string }): BacklogItem {
     selected: false,
     sprintId: '1',
     sprintName: 'Sprint 1',
+    fromProductBacklog: false,
     ...overrides,
   };
 }

@@ -186,10 +186,13 @@ export function syncPlanningHistory(
   });
 }
 
-export function addProductBacklogItem(scopeId: string, key: string): Promise<{ ok: true }> {
+/** `sprintId`, quando informado, também atribui a story a essa sprint de verdade no Jira (não só
+ * neste painel) — omitido quando não dá pra saber qual sprint real usar (ex.: mais de uma sprint
+ * selecionada, nenhuma delas ativa). */
+export function addProductBacklogItem(scopeId: string, key: string, sprintId?: string): Promise<{ ok: true }> {
   return request<{ ok: true }>(`/backlog/${encodeURIComponent(scopeId)}/product-backlog`, {
     method: 'POST',
-    body: JSON.stringify({ key }),
+    body: JSON.stringify({ key, sprintId }),
   });
 }
 

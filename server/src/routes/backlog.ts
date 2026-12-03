@@ -12,6 +12,7 @@ import {
   DEFAULT_HOURS_PER_PF,
 } from '../planning/planningStore.js';
 import { updateStoryPoints } from '../jira/updateStoryPoints.js';
+import { assignIssueToSprint, unassignIssueFromSprint } from '../jira/updateIssueSprint.js';
 import { readPlanningHistory, syncPlanningHistory, type PlanningHistoryEntry } from '../planning/planningHistoryStore.js';
 import type { JsonFileStore } from '../storage/jsonFileStore.js';
 
@@ -123,6 +124,7 @@ export function backlogRouter(configPath: string, store: JsonFileStore): Router 
         savedOrder: priorityState[scopeId],
         selectedKeys: planningState.selectedKeys,
         hoursPerPf,
+        productBacklogExtraKeys: new Set(extras),
       });
 
       // Espelha o histórico de planejamento com o que está selecionado agora — assim toda history
@@ -242,16 +244,28 @@ export function backlogRouter(configPath: string, store: JsonFileStore): Router 
   router.post('/backlog/:scopeId/product-backlog', async (req, res) => {
     const { scopeId } = req.params;
     const key = typeof req.body?.key === 'string' ? req.body.key.trim() : '';
+    // Opcional: quando dá pra saber qual é a sprint de verdade no Jira (uma única sprint selecionada,
+    // ou uma delas ativa), a story é atribuída a ela lá também — sem isso ela ficava só "no plano"
+    // deste painel, mas continuava sem sprint nenhuma pro Jira.
+    const sprintId = typeof req.body?.sprintId === 'string' ? req.body.sprintId.trim() : '';
     if (!key) {
       res.status(400).json({ error: 'Informe "key" (chave da issue).' });
       return;
     }
 
     try {
+      if (sprintId) {
+        const config = await readConfig(configPath);
+        if (!config.jiraUsername || !config.jiraPassword) {
+          res.status(409).json({ error: 'Configuração incompleta. Informe usuário e senha do Jira.' });
+          return;
+        }
+        await assignIssueToSprint(key, sprintId, { username: config.jiraUsername, password: config.jiraPassword });
+      }
       await addProductBacklogExtra(store, scopeId, key);
       res.json({ ok: true });
     } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : 'Erro ao trazer o item do backlog do produto.' });
+      res.status(502).json({ error: err instanceof Error ? err.message : 'Erro ao trazer o item do backlog do produto.' });
     }
   });
 
@@ -264,6 +278,12 @@ export function backlogRouter(configPath: string, store: JsonFileStore): Router 
     }
 
     try {
+      // Tira a sprint de verdade no Jira também (idempotente — se ela já não tinha nenhuma, não faz
+      // diferença), senão a story continuaria de fato na sprint lá mesmo depois de "removida" daqui.
+      const config = await readConfig(configPath);
+      if (config.jiraUsername && config.jiraPassword) {
+        await unassignIssueFromSprint(key, { username: config.jiraUsername, password: config.jiraPassword });
+      }
       await removeProductBacklogExtra(store, scopeId, key);
       await updatePlanningState(store, (state) => {
         const scopeState = getScopePlanningState(state, scopeId);
@@ -272,7 +292,7 @@ export function backlogRouter(configPath: string, store: JsonFileStore): Router 
       await syncPlanningHistory(store, scopeId, [], [key]);
       res.json({ ok: true });
     } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : 'Erro ao remover o item do plano.' });
+      res.status(502).json({ error: err instanceof Error ? err.message : 'Erro ao remover o item do plano.' });
     }
   });
 
