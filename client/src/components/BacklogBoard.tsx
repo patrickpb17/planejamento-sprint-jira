@@ -191,21 +191,63 @@ export default function BacklogBoard({
     // certo; só o lado Backlog/Planejado é que vem de onde foi soltada.
     const group = item.legalRequirement !== null ? 'legislacao' : 'melhoria';
     const selected = isPlannedColumn(column);
-
     const existing = items.find((i) => i.key === item.key);
-    // Já faz parte deste escopo (ex.: puxada antes) — só precisa ajustar a seleção, não
-    // adicionar de novo; sem esse caso, o arraste ficava sem efeito nenhum pra esses itens.
-    const ensureInScope = existing ? Promise.resolve() : addProductBacklogItem(scopeId, item.key);
 
     setProductBacklogError(null);
+
+    // Atualiza a tela na hora (otimista), sem esperar um recarregamento completo do backlog no
+    // Jira — pedir tudo de novo a cada clique é lento e dava a impressão de "não aconteceu nada".
+    // Se a chamada ao servidor falhar, desfaz a mudança local e mostra o erro.
+    if (existing) {
+      if (existing.selected === selected) return;
+      setItems(items.map((i) => (i.key === item.key ? { ...i, selected } : i)));
+    } else {
+      const placeholder: BacklogItem = {
+        key: item.key,
+        url: `https://desenv.betha.com.br/browse/${item.key}`,
+        summary: item.summary,
+        status: 'Novo',
+        statusCategory: 'Pendências',
+        storyPoints: item.storyPoints,
+        legalRequirement: item.legalRequirement,
+        legalDeadline: null,
+        labels: [],
+        reporter: null,
+        assignee: null,
+        group,
+        priorityOrder: items.length,
+        selected,
+        sprintId: '',
+        sprintName: '',
+      };
+      setItems([...items, placeholder]);
+    }
+    setPendingKeys((current) => {
+      const next = new Set(current);
+      if (selected) next.add(item.key);
+      else next.delete(item.key);
+      return next;
+    });
+
+    const ensureInScope = existing ? Promise.resolve() : addProductBacklogItem(scopeId, item.key);
     ensureInScope
       .then(() => saveSelection(scopeId, item.key, selected))
-      .then(() => load())
+      .then(() => {
+        // Busca os dados reais (status, PF certo, etc.) em segundo plano, sem travar a tela —
+        // só pra substituir o retrato otimista acima pelo que o Jira realmente tem.
+        if (!existing) load();
+      })
       .catch((err) => {
-        // Antes isso falhava em silêncio — "clicar e não acontecer nada" pro usuário. Mostra o erro
-        // de verdade (ex.: falta de arquivo no Drive, sessão expirada, Jira fora do ar).
+        // Antes isso falhava em silêncio — "clicar e não acontecer nada" pro usuário. Desfaz a
+        // mudança local e mostra o erro de verdade (ex.: Drive, sessão expirada, Jira fora do ar).
         setProductBacklogError(err instanceof ApiError ? err.message : 'Erro ao trazer essa story pro plano.');
+        if (existing) {
+          setItems((current) => (current ?? []).map((i) => (i.key === item.key ? { ...i, selected: existing.selected } : i)));
+        } else {
+          setItems((current) => (current ?? []).filter((i) => i.key !== item.key));
+        }
       });
+
     if (selected && (!existing || !existing.selected)) {
       syncHistoryForOne(
         scopeId,
