@@ -115,7 +115,7 @@ export default function BacklogCard({
         >
           {rank}
         </span>
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <a
               href={item.url}
@@ -140,13 +140,13 @@ export default function BacklogCard({
               </span>
             )}
           </div>
-          <span style={{ fontSize: 13.5, color: 'var(--text-primary)' }}>{item.summary}</span>
+          <span style={{ fontSize: 13.5, color: 'var(--text-primary)', overflowWrap: 'anywhere' }}>{item.summary}</span>
         </div>
         <StoryPointsBadge value={item.storyPoints} onSave={onEditStoryPoints} />
       </div>
 
       {item.legalRequirement && (
-        <span style={{ fontSize: 12, color: 'var(--cat-legal)' }}>
+        <span style={{ fontSize: 12, color: 'var(--cat-legal)', overflowWrap: 'anywhere' }}>
           ⚖️ {item.legalRequirement}
           {item.legalDeadline ? ` · prazo ${formatDateBr(item.legalDeadline)}` : ''}
         </span>
