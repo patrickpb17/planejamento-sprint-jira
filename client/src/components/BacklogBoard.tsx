@@ -448,6 +448,7 @@ export default function BacklogBoard({
           onDragEnd={() => {
             draggedProductItemRef.current = null;
           }}
+          onAdd={(item, toPlanned) => handleAddFromProductBacklog(item, toPlanned ? 'planejado-legislacao' : 'backlog-legislacao')}
         />
         <Column
           column="backlog-legislacao"

@@ -17,10 +17,14 @@ export default function ProductBacklogColumn({
   projectKey,
   onDragItem,
   onDragEnd,
+  onAdd,
 }: {
   projectKey: string | null;
   onDragItem: (item: ProductBacklogItem) => void;
   onDragEnd: () => void;
+  /** Alternativa ao arraste (que depende do navegador suportar drag-and-drop nativo direito) —
+   * `toPlanned` decide se entra direto no Planejado ou só no Backlog da sprint. */
+  onAdd: (item: ProductBacklogItem, toPlanned: boolean) => void;
 }) {
   const [prioritized, setPrioritized] = useState<ProductBacklogItem[] | null>(null);
   const [prioritizedError, setPrioritizedError] = useState<string | null>(null);
@@ -86,7 +90,7 @@ export default function ProductBacklogColumn({
       <div>
         <h2 style={{ fontSize: 15, margin: 0 }}>📋 Backlog do Produto</h2>
         <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '4px 0 0' }}>
-          Stories fora de qualquer sprint — clique e segure no ⠿ de um card, arraste até uma coluna de planejamento e solte pra trazer pro plano
+          Stories fora de qualquer sprint — arraste um card até uma coluna de planejamento, ou use os botões "+ Backlog"/"+ Planejado" em cada card
         </p>
       </div>
 
@@ -101,7 +105,7 @@ export default function ProductBacklogColumn({
           {prioritized === null && !prioritizedError && <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Carregando...</p>}
           {prioritized?.length === 0 && <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Nenhuma story priorizada.</p>}
           {prioritized?.map((item) => (
-            <ProductBacklogCard key={item.key} item={item} onDragItem={onDragItem} onDragEnd={onDragEnd} />
+            <ProductBacklogCard key={item.key} item={item} onDragItem={onDragItem} onDragEnd={onDragEnd} onAdd={onAdd} />
           ))}
         </section>
 
@@ -122,7 +126,7 @@ export default function ProductBacklogColumn({
             <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Nenhuma story encontrada.</p>
           )}
           {available.map((item) => (
-            <ProductBacklogCard key={item.key} item={item} onDragItem={onDragItem} onDragEnd={onDragEnd} />
+            <ProductBacklogCard key={item.key} item={item} onDragItem={onDragItem} onDragEnd={onDragEnd} onAdd={onAdd} />
           ))}
           {hasMore && (
             <button type="button" onClick={loadMore} disabled={loadingMore} style={loadMoreButtonStyle}>
@@ -139,10 +143,12 @@ function ProductBacklogCard({
   item,
   onDragItem,
   onDragEnd,
+  onAdd,
 }: {
   item: ProductBacklogItem;
   onDragItem: (item: ProductBacklogItem) => void;
   onDragEnd: () => void;
+  onAdd: (item: ProductBacklogItem, toPlanned: boolean) => void;
 }) {
   return (
     <div
@@ -168,6 +174,14 @@ function ProductBacklogCard({
         {item.legalRequirement && (
           <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>⚖️ {item.legalRequirement}</span>
         )}
+        <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+          <button type="button" onClick={() => onAdd(item, false)} title="Traz pro Backlog desta sprint (sem confirmar o plano)" style={addButtonStyle}>
+            + Backlog
+          </button>
+          <button type="button" onClick={() => onAdd(item, true)} title="Traz direto pro Planejado desta sprint" style={addButtonStyle}>
+            + Planejado
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -180,6 +194,16 @@ const searchInputStyle: React.CSSProperties = {
   background: 'var(--surface-1)',
   color: 'var(--text-primary)',
   fontSize: 12.5,
+};
+
+const addButtonStyle: React.CSSProperties = {
+  padding: '3px 8px',
+  borderRadius: 6,
+  border: '1px solid var(--baseline)',
+  background: 'var(--surface-2)',
+  color: 'var(--text-secondary)',
+  fontSize: 11,
+  cursor: 'pointer',
 };
 
 const loadMoreButtonStyle: React.CSSProperties = {
