@@ -6,45 +6,44 @@ Jira. Separa o que é **exigência legal/regulatória** do que é **melhoria**
 grupo — e mostra o total de PF estimado, horas por PF e o quanto já está
 planejado frente aos pontos planejados da sprint.
 
-- **Arraste os cards** pra reordenar por prioridade, ou pra mover entre
-  Backlog e Planejado (some com o clique e já salva na hora) — a ordem/seleção
-  fica só neste painel, sem alterar o rank da issue no Jira.
+- **📋 Backlog do Produto**: consulta as Stories do projeto que ainda não
+  estão em nenhuma sprint (priorizadas e disponíveis) — botões "+ Backlog"/
+  "+ Planejado" em cada card trazem a story pro plano desta sprint, e também
+  atribuem a sprint de verdade no Jira quando dá pra saber qual (sprint única
+  selecionada, ou uma delas ativa). "🗑️ Remover do plano" desfaz isso.
+- Cada card tem botões **✅ Planejar / ↩️ Voltar pro Backlog** pra mover na
+  hora entre Backlog e Planejado (sem precisar de checkbox + Confirmar) —
+  arraste também funciona pra reordenar por prioridade dentro da mesma coluna.
 - A coluna de **Exigência Legal** é sempre ordenada pelo prazo mais próximo
   primeiro (não dá pra reordenar manualmente ali, só mover de coluna).
 - Dá pra **selecionar mais de uma sprint** (ex.: uma do Compras e outra da
   Frotas) e unificar o cálculo num backlog só.
-- Checkbox + botão **Confirmar** pra marcar várias stories de uma vez e
-  confirmar em lote (seleção em massa por coluna também disponível).
+- Checkbox + botão **✅ Confirmar seleção em massa** pra marcar várias
+  stories de uma vez e confirmar em lote (seleção em massa por coluna também
+  disponível) — uma story já confirmada como planejada trava o checkbox
+  (desfazer o plano dela é só pelo botão "Voltar pro Backlog").
+- **✅ Planejados**: histórico de tudo que já foi planejado, agrupado por
+  sprint (clique pra abrir a lista de stories dela) — continua acessível
+  mesmo depois que a sprint fecha no Jira. Dá pra remover uma sprint inteira
+  do histórico, ou limpar tudo.
 - **👥 Capacidade do Time**: tela separada que reproduz o cálculo da planilha
   "Cálculo de tempo nas Sprints" — time de Codificação e Teste, dias
   disponíveis (com férias/ausências marcadas automaticamente a partir do
   calendário do time), feriados nacionais e de Criciúma aplicados na grade, e
   o total de pontos (A+B) calculado. Dá pra **aplicar** esse total como pontos
   planejados da sprint, e/ou **salvar o planejamento** (independente de
-  aplicar) pra guardar no **histórico** — veja todos os planejamentos salvos
-  dessa sprint, ou de todas, na própria tela.
+  aplicar) pra guardar no histórico — veja todos os planejamentos salvos
+  dessa sprint, ou de todas, na própria tela (dá pra editar ou excluir cada
+  um).
 
-## Como rodar
+## Como configurar
 
 Cada pessoa roda o painel na própria máquina, com o próprio usuário/senha do
-Jira — não é um servidor compartilhado na rede. O que *pode* ser compartilhado
-é o estado do planejamento (prioridade, seleção, capacidade do time) — veja
-[Estado compartilhado (Google Drive)](#estado-compartilhado-google-drive).
+Jira — não é um servidor compartilhado na rede.
 
-1. Instale as dependências (na raiz do projeto):
-
-   ```
-   npm install
-   ```
-
+1. Instale as dependências (na raiz do projeto): `npm install`
 2. Renomeie o arquivo `.env.example` para `.env`
-
-3. Suba o backend e o frontend juntos:
-
-   ```
-   npm run dev
-   ```
-
+3. Suba o backend e o frontend juntos: `npm run dev`
 4. Abra `http://localhost:5173` (ou a porta que o Vite indicar, se a 5173
    estiver ocupada por outro painel). Na primeira execução, selecione a
    **vertical** do Jira e informe seu usuário e senha/token (as mesmas
@@ -56,32 +55,46 @@ Jira — não é um servidor compartilhado na rede. O que *pode* ser compartilha
 > **Precisa estar na rede/VPN da Betha**: o backend baixa o `@betha/jira-mcp`
 > do registro npm interno (`nexus3.betha.com.br`) na primeira execução.
 
+### Pra ver o mesmo planejamento do time (opcional)
+
+Por padrão cada instalação tem seu próprio estado (prioridade, seleção,
+planejados, capacidade do time) — cada um vê só o que planejou na própria
+máquina. Pra enxergar o mesmo planejamento de quem mais usa o painel, peça a
+quem administra o compartilhamento a **chave JSON da conta de serviço** e o
+**ID da pasta** do Drive (sempre por canal privado, nunca pelo Git), e
+coloque no seu `.env`:
+
+```
+GOOGLE_SERVICE_ACCOUNT_KEY_PATH=/caminho/para/sua-chave-de-servico.json
+GOOGLE_DRIVE_FOLDER_ID=id-da-pasta-compartilhada-do-drive
+```
+
+Sem essas duas variáveis, o painel volta a usar arquivos locais normalmente.
+
+<details>
+<summary>Detalhes técnicos e administração (não precisa pra configurar)</summary>
+
 ## Como funciona
 
 - `server/`: API Express que atua como cliente MCP do `@betha/jira-mcp` (via
   stdio), buscando as Stories da(s) sprint(s) escolhida(s), o PF (Story
   Points), o campo "Exigência" e o prazo legal de cada uma.
 - `client/`: aplicação React (Vite) com o seletor de sprint(s) e o quadro de
-  backlog (4 colunas), com arrastar-e-soltar para reordenar e mover entre
-  Backlog/Planejado.
+  backlog (4 colunas + Backlog do Produto), com arrastar-e-soltar pra
+  reordenar e botões pra mover entre Backlog/Planejado.
 - A ordem de prioridade, a seleção confirmada, os pontos planejados, a
   configuração/overrides de capacidade do time e o histórico de planejamentos
   ficam salvos em `priority-order.json`, `planning-state.json`,
-  `team-capacity-config.json`, `team-capacity-overrides.json` e
-  `team-capacity-history.json` (por sprint ou conjunto de sprints) — local por
-  padrão, ou numa pasta compartilhada do Google Drive, se configurado (veja
-  abaixo). Nada disso mexe no Jira, exceto a edição do PF de cada story, que
-  grava direto na issue.
+  `team-capacity-config.json`, `team-capacity-overrides.json`,
+  `team-capacity-history.json` e `planning-history.json` (por sprint ou
+  conjunto de sprints) — local por padrão, ou numa pasta compartilhada do
+  Google Drive, se configurado. Nada disso mexe no Jira, exceto a edição do
+  PF de cada story e a atribuição/remoção de sprint ao trazer/remover um item
+  do Backlog do Produto, que gravam direto na issue.
 
-## Estado compartilhado (Google Drive)
+## Montando o estado compartilhado do zero
 
-Por padrão cada instalação tem seu próprio estado (cada um vê só o que
-planejou na própria máquina). Pra todo mundo na rede Betha enxergar o mesmo
-planejamento — mesmo cada um rodando o painel localmente — dá pra apontar esse
-estado pra uma pasta do Google Drive em vez de arquivos locais.
-
-**Como foi montado** (só precisa refazer se for recriar do zero, ou se a chave
-vazar/expirar):
+Só precisa refazer se for recriar do zero, ou se a chave vazar/expirar:
 
 1. Crie um projeto no [Google Cloud Console](https://console.cloud.google.com/)
    e ative a **Google Drive API** (APIs e Serviços → Biblioteca).
@@ -96,29 +109,21 @@ vazar/expirar):
 4. **Faça upload manual, pra dentro dessa pasta, dos arquivos de estado que já
    existem localmente** (`priority-order.json`, `planning-state.json`,
    `team-capacity-config.json`, `team-capacity-overrides.json`,
-   `team-capacity-history.json`, e `absence-events.json` se for usar o
-   calendário de ausências). Isso é necessário porque uma conta de serviço não
-   tem cota de armazenamento própria e não consegue **criar** arquivo novo
-   numa pasta de "Meu Drive" comum — só **atualizar** um que já existe. Se
-   faltar algum desses arquivos localmente, suba um arquivo com `{}` (ou `[]`
-   no caso do `team-capacity-history.json`, que é uma lista) no lugar dele.
-5. No `.env` (de cada instalação que deve usar o estado compartilhado), defina:
-
-   ```
-   GOOGLE_SERVICE_ACCOUNT_KEY_PATH=/caminho/para/sua-chave-de-servico.json
-   GOOGLE_DRIVE_FOLDER_ID=id-da-pasta-compartilhada-do-drive
-   ```
-
-   (o ID da pasta é o trecho da URL depois de `/folders/`). Sem essas duas
-   variáveis, o painel volta a usar arquivos locais normalmente.
-
-**Pra uma nova pessoa usar o estado compartilhado**: ela não precisa criar
-nada no Google Cloud — só receber, por um canal privado (nunca pelo Git), a
-chave JSON da conta de serviço já existente e o ID da pasta, e colocar essas
-duas linhas no próprio `.env`.
+   `team-capacity-history.json`, `planning-history.json`, e
+   `absence-events.json` se for usar o calendário de ausências). Isso é
+   necessário porque uma conta de serviço não tem cota de armazenamento
+   própria e não consegue **criar** arquivo novo numa pasta de "Meu Drive"
+   comum — só **atualizar** um que já existe. Se faltar algum desses arquivos
+   localmente, suba um arquivo com `{}` (ou `[]` no caso do
+   `team-capacity-history.json`, que é uma lista) no lugar dele.
+5. No `.env` de cada instalação que deve usar o estado compartilhado, defina
+   `GOOGLE_SERVICE_ACCOUNT_KEY_PATH`/`GOOGLE_DRIVE_FOLDER_ID` (o ID da pasta é
+   o trecho da URL depois de `/folders/`).
 
 ## Testes
 
 ```
 npm test
 ```
+
+</details>
