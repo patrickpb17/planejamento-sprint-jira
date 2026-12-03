@@ -786,12 +786,13 @@ function Column({
               <input
                 type="checkbox"
                 checked={allChecked}
-                onChange={() =>
-                  onToggleAllPending(
-                    items.map((i) => i.key),
-                    !allChecked,
-                  )
-                }
+                onChange={() => {
+                  // Itens já confirmados como planejados ficam de fora — desmarcar "Selecionar
+                  // todos" não deve gerar pedido de remoção pra eles (só o botão "Voltar pro
+                  // Backlog" do card faz isso); afeta só quem ainda não está travado.
+                  const affectedKeys = items.filter((i) => !(i.selected && pendingKeys.has(i.key))).map((i) => i.key);
+                  onToggleAllPending(affectedKeys, !allChecked);
+                }}
                 style={{ cursor: 'pointer' }}
               />
               Selecionar todos
@@ -815,6 +816,10 @@ function Column({
             item={item}
             rank={index + 1}
             checked={pendingKeys.has(item.key)}
+            // Já confirmada como planejada (nada pendente) — desmarcar pelo checkbox não deve ser
+            // possível, senão um clique sem querer vira um pedido de remoção escondido atrás de um
+            // simples toggle. Desfazer o plano é só pelo botão "Voltar pro Backlog" do card.
+            locked={item.selected && pendingKeys.has(item.key)}
             showSprintTag={showSprintTag}
             fixedOrder={fixedOrder}
             isDragOver={dragOverKey === item.key}

@@ -26,12 +26,17 @@ export default function BacklogCard({
   isPlanned,
   onMove,
   onRemoveFromScope,
+  locked,
 }: {
   item: BacklogItem;
   rank: number;
   /** Marcação ainda não confirmada — só vira `item.selected` (e move a story de coluna) ao clicar em
    * "Confirmar seleção em massa". */
   checked: boolean;
+  /** true quando o checkbox já reflete o estado confirmado (já está planejada, sem nada pendente) —
+   * fica desabilitado, pra não virar sem querer um pedido de remoção escondido atrás de um toggle.
+   * Desfazer o plano é só pelo botão "Voltar pro Backlog". */
+  locked: boolean;
   /** Mostra de qual sprint a story veio — só faz sentido quando o painel unifica mais de uma. */
   showSprintTag: boolean;
   /** true na coluna de Exigência legal: a ordem dentro dela é sempre pelo prazo, então arrastar pra
@@ -88,9 +93,14 @@ export default function BacklogCard({
         <input
           type="checkbox"
           checked={checked}
+          disabled={locked}
           onChange={onToggleSelected}
-          title="Marcar pra incluir em seleção em massa (clique em 'Confirmar seleção em massa' pra aplicar todas de uma vez)"
-          style={{ marginTop: 3, cursor: 'pointer', flexShrink: 0 }}
+          title={
+            locked
+              ? 'Já confirmada como planejada — use "↩️ Voltar pro Backlog" no card pra desfazer'
+              : 'Marcar pra incluir em seleção em massa (clique em "Confirmar seleção em massa" pra aplicar todas de uma vez)'
+          }
+          style={{ marginTop: 3, cursor: locked ? 'default' : 'pointer', flexShrink: 0 }}
         />
         <span
           className="tabular-nums"
