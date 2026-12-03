@@ -104,11 +104,6 @@ export default function PlanningHistoryScreen({ onClose }: { onClose: () => void
     }
   }
 
-  function handleRemoveOne(entry: PlanningHistoryEntry) {
-    if (!window.confirm(`Remover "${entry.key}" do histórico de planejados?`)) return;
-    void handleRemove([entryId(entry)]);
-  }
-
   function handleRemoveGroup(group: SprintGroup) {
     if (!window.confirm(`Remover as ${group.entries.length} stories de "${group.sprintNames}" do histórico de planejados?`)) return;
     void handleRemove(group.entries.map(entryId));
@@ -214,7 +209,6 @@ export default function PlanningHistoryScreen({ onClose }: { onClose: () => void
                         <th style={headerCellStyle}>Story</th>
                         <th style={headerCellStyle}>Status</th>
                         <th style={headerCellStyle}>PF</th>
-                        <th style={{ ...headerCellStyle, width: 1 }} />
                       </tr>
                     </thead>
                     <tbody>
@@ -228,17 +222,6 @@ export default function PlanningHistoryScreen({ onClose }: { onClose: () => void
                           </td>
                           <td style={cellStyle} className="tabular-nums">
                             {entry.storyPoints !== null ? formatPf(entry.storyPoints) : '—'}
-                          </td>
-                          <td style={cellStyle}>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveOne(entry)}
-                              disabled={busy}
-                              title="Remove esta story do histórico de planejados"
-                              style={dangerButtonStyle(!busy)}
-                            >
-                              🗑️
-                            </button>
                           </td>
                         </tr>
                       ))}

@@ -68,7 +68,6 @@ export default function BacklogBoard({
   const [plannedPoints, setPlannedPoints] = useState<number | null>(null);
   const [plannedPointsText, setPlannedPointsText] = useState('');
   const draggedKeyRef = useRef<string | null>(null);
-  const draggedProductItemRef = useRef<ProductBacklogItem | null>(null);
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
   const [productBacklogError, setProductBacklogError] = useState<string | null>(null);
   const [view, setViewState] = useState<BoardView | null>(readViewFromUrl);
@@ -140,13 +139,6 @@ export default function BacklogBoard({
    * pra outra coluna do mesmo grupo (backlog <-> planejado), move e já salva na hora, sem precisar de
    * Confirmar. Não dá pra arrastar entre grupos diferentes — isso vem do Jira. */
   function handleDrop(column: BacklogColumn, targetKey: string | null) {
-    const productItem = draggedProductItemRef.current;
-    draggedProductItemRef.current = null;
-    if (productItem) {
-      setDragOverKey(null);
-      handleAddFromProductBacklog(productItem, column);
-      return;
-    }
 
     const draggedKey = draggedKeyRef.current;
     draggedKeyRef.current = null;
@@ -571,13 +563,6 @@ export default function BacklogBoard({
       <div style={{ flex: 1, overflow: 'auto', padding: 24, display: 'flex', gap: 24 }}>
         <ProductBacklogColumn
           projectKey={projectKey}
-          onDragItem={(item) => {
-            draggedKeyRef.current = null;
-            draggedProductItemRef.current = item;
-          }}
-          onDragEnd={() => {
-            draggedProductItemRef.current = null;
-          }}
           onAdd={(item, toPlanned) => handleAddFromProductBacklog(item, toPlanned ? 'planejado-legislacao' : 'backlog-legislacao')}
           error={productBacklogError}
           scopeKeys={scopeKeys}

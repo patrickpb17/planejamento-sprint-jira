@@ -10,25 +10,19 @@ const SEARCH_DEBOUNCE_MS = 350;
  * Coluna de consulta do backlog geral do produto — todas as Stories do mesmo projeto do Jira que
  * ainda não estão em nenhuma sprint, replicando a tela "Priorização de backlog" do Jira
  * (`secure/SprintAction.jspa`): as já priorizadas (`Priorizado = Sim`) primeiro, na mesma ordem de
- * lá (Rank nativo do Jira), e o restante buscável/paginado abaixo. Arraste um card pra uma das
- * colunas de planejamento pra trazê-lo pro plano desta sprint.
+ * lá (Rank nativo do Jira), e o restante buscável/paginado abaixo. Use os botões "+ Backlog"/
+ * "+ Planejado" de cada card pra trazê-lo pro plano desta sprint (sem arraste — tirado por não ser
+ * confiável o bastante entre navegadores).
  */
 export default function ProductBacklogColumn({
   projectKey,
-  onDragItem,
-  onDragEnd,
   onAdd,
   error,
   scopeKeys,
 }: {
   projectKey: string | null;
-  onDragItem: (item: ProductBacklogItem) => void;
-  onDragEnd: () => void;
-  /** Alternativa ao arraste (que depende do navegador suportar drag-and-drop nativo direito) —
-   * `toPlanned` decide se entra direto no Planejado ou só no Backlog da sprint. */
   onAdd: (item: ProductBacklogItem, toPlanned: boolean) => void;
-  /** Erro da última tentativa de trazer um item pro plano (arraste ou botão) — antes isso falhava
-   * em silêncio. */
+  /** Erro da última tentativa de trazer um item pro plano. */
   error: string | null;
   /** Chaves das stories já trazidas pra este escopo (Backlog ou Planejado) — o Jira não sabe disso
    * (elas continuam sem sprint real atribuída), então sem isso elas nunca saem desta lista mesmo
@@ -102,15 +96,13 @@ export default function ProductBacklogColumn({
       <div>
         <h2 style={{ fontSize: 15, margin: 0 }}>📋 Backlog do Produto</h2>
         <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '4px 0 0' }}>
-          Stories fora de qualquer sprint — arraste um card até uma coluna de planejamento, ou use os botões "+ Backlog"/"+ Planejado" em cada card
+          Stories fora de qualquer sprint — use os botões "+ Backlog"/"+ Planejado" em cada card pra trazê-la pro plano desta sprint
         </p>
         {error && <p style={{ fontSize: 12.5, color: 'var(--status-critical)', margin: '6px 0 0', fontWeight: 600 }}>⚠️ {error}</p>}
       </div>
 
-      {/* Sem scroll interno próprio (ao contrário do resto do layout de board) — um scroll aninhado
-          aqui competia com o gesto nativo de arrastar, e o navegador não chegava a iniciar o drag
-          (nenhum feedback visual, nem o cursor mudava). Cresce junto com o scroll geral da tela,
-          igual as outras colunas. */}
+      {/* Sem scroll interno próprio (ao contrário do resto do layout de board) — cresce junto com o
+          scroll geral da tela, igual as outras colunas. */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <section style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <h3 style={{ fontSize: 12.5, margin: 0, color: 'var(--text-secondary)' }}>📌 Priorizadas (ordem do Jira)</h3>
@@ -118,7 +110,7 @@ export default function ProductBacklogColumn({
           {visiblePrioritized === null && !prioritizedError && <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Carregando...</p>}
           {visiblePrioritized?.length === 0 && <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Nenhuma story priorizada.</p>}
           {visiblePrioritized?.map((item) => (
-            <ProductBacklogCard key={item.key} item={item} onDragItem={onDragItem} onDragEnd={onDragEnd} onAdd={onAdd} />
+            <ProductBacklogCard key={item.key} item={item} onAdd={onAdd} />
           ))}
         </section>
 
@@ -139,7 +131,7 @@ export default function ProductBacklogColumn({
             <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Nenhuma story encontrada.</p>
           )}
           {visibleAvailable.map((item) => (
-            <ProductBacklogCard key={item.key} item={item} onDragItem={onDragItem} onDragEnd={onDragEnd} onAdd={onAdd} />
+            <ProductBacklogCard key={item.key} item={item} onAdd={onAdd} />
           ))}
           {hasMore && (
             <button type="button" onClick={loadMore} disabled={loadingMore} style={loadMoreButtonStyle}>
@@ -154,30 +146,13 @@ export default function ProductBacklogColumn({
 
 function ProductBacklogCard({
   item,
-  onDragItem,
-  onDragEnd,
   onAdd,
 }: {
   item: ProductBacklogItem;
-  onDragItem: (item: ProductBacklogItem) => void;
-  onDragEnd: () => void;
   onAdd: (item: ProductBacklogItem, toPlanned: boolean) => void;
 }) {
   return (
-    <div
-      className="backlog-card"
-      draggable
-      onDragStart={(e) => {
-        e.dataTransfer.effectAllowed = 'move';
-        onDragItem(item);
-      }}
-      onDragEnd={onDragEnd}
-      title={`Arraste "${item.key}" pra uma coluna de planejamento`}
-      style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}
-    >
-      <span style={{ flexShrink: 0, color: 'var(--text-muted)', fontSize: 14, lineHeight: 1, marginTop: 2, cursor: 'grab' }} aria-hidden="true">
-        ⠿
-      </span>
+    <div className="backlog-card" style={{ display: 'flex', gap: 8, alignItems: 'flex-start', cursor: 'default' }}>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12.5 }}>
           <span style={{ fontWeight: 700 }}>{item.key}</span>
