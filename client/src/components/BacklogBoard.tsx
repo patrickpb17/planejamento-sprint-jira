@@ -69,6 +69,7 @@ export default function BacklogBoard({
   const draggedKeyRef = useRef<string | null>(null);
   const draggedProductItemRef = useRef<ProductBacklogItem | null>(null);
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
+  const [productBacklogError, setProductBacklogError] = useState<string | null>(null);
   const [view, setViewState] = useState<BoardView | null>(readViewFromUrl);
   function setView(next: BoardView | null) {
     setViewState(next);
@@ -196,11 +197,14 @@ export default function BacklogBoard({
     // adicionar de novo; sem esse caso, o arraste ficava sem efeito nenhum pra esses itens.
     const ensureInScope = existing ? Promise.resolve() : addProductBacklogItem(scopeId, item.key);
 
+    setProductBacklogError(null);
     ensureInScope
       .then(() => saveSelection(scopeId, item.key, selected))
       .then(() => load())
-      .catch(() => {
-        /* falhou — o item simplesmente continua na coluna de backlog do produto pra tentar de novo */
+      .catch((err) => {
+        // Antes isso falhava em silêncio — "clicar e não acontecer nada" pro usuário. Mostra o erro
+        // de verdade (ex.: falta de arquivo no Drive, sessão expirada, Jira fora do ar).
+        setProductBacklogError(err instanceof ApiError ? err.message : 'Erro ao trazer essa story pro plano.');
       });
     if (selected && (!existing || !existing.selected)) {
       syncHistoryForOne(
@@ -449,6 +453,7 @@ export default function BacklogBoard({
             draggedProductItemRef.current = null;
           }}
           onAdd={(item, toPlanned) => handleAddFromProductBacklog(item, toPlanned ? 'planejado-legislacao' : 'backlog-legislacao')}
+          error={productBacklogError}
         />
         <Column
           column="backlog-legislacao"

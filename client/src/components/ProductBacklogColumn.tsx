@@ -18,6 +18,7 @@ export default function ProductBacklogColumn({
   onDragItem,
   onDragEnd,
   onAdd,
+  error,
 }: {
   projectKey: string | null;
   onDragItem: (item: ProductBacklogItem) => void;
@@ -25,6 +26,9 @@ export default function ProductBacklogColumn({
   /** Alternativa ao arraste (que depende do navegador suportar drag-and-drop nativo direito) —
    * `toPlanned` decide se entra direto no Planejado ou só no Backlog da sprint. */
   onAdd: (item: ProductBacklogItem, toPlanned: boolean) => void;
+  /** Erro da última tentativa de trazer um item pro plano (arraste ou botão) — antes isso falhava
+   * em silêncio. */
+  error: string | null;
 }) {
   const [prioritized, setPrioritized] = useState<ProductBacklogItem[] | null>(null);
   const [prioritizedError, setPrioritizedError] = useState<string | null>(null);
@@ -92,6 +96,7 @@ export default function ProductBacklogColumn({
         <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '4px 0 0' }}>
           Stories fora de qualquer sprint — arraste um card até uma coluna de planejamento, ou use os botões "+ Backlog"/"+ Planejado" em cada card
         </p>
+        {error && <p style={{ fontSize: 12.5, color: 'var(--status-critical)', margin: '6px 0 0', fontWeight: 600 }}>⚠️ {error}</p>}
       </div>
 
       {/* Sem scroll interno próprio (ao contrário do resto do layout de board) — um scroll aninhado
