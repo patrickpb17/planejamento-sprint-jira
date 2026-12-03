@@ -185,23 +185,27 @@ export default function BacklogBoard({
    * devolve na busca por sprint até ele de fato entrar numa). */
   function handleAddFromProductBacklog(item: ProductBacklogItem, column: BacklogColumn) {
     if (!scopeId || !items) return;
-    if (items.some((i) => i.key === item.key)) return;
     // O grupo (Exigência Legal/Melhoria) vem sempre da própria story, não da coluna onde ela foi
     // solta — soltar uma EL na coluna de Melhoria (ou vice-versa) ainda assim manda ela pro grupo
     // certo; só o lado Backlog/Planejado é que vem de onde foi soltada.
     const group = item.legalRequirement !== null ? 'legislacao' : 'melhoria';
     const selected = isPlannedColumn(column);
 
-    addProductBacklogItem(scopeId, item.key)
+    const existing = items.find((i) => i.key === item.key);
+    // Já faz parte deste escopo (ex.: puxada antes) — só precisa ajustar a seleção, não
+    // adicionar de novo; sem esse caso, o arraste ficava sem efeito nenhum pra esses itens.
+    const ensureInScope = existing ? Promise.resolve() : addProductBacklogItem(scopeId, item.key);
+
+    ensureInScope
       .then(() => saveSelection(scopeId, item.key, selected))
       .then(() => load())
       .catch(() => {
         /* falhou — o item simplesmente continua na coluna de backlog do produto pra tentar de novo */
       });
-    if (selected) {
+    if (selected && (!existing || !existing.selected)) {
       syncHistoryForOne(
         scopeId,
-        { key: item.key, summary: item.summary, status: '', statusCategory: '', storyPoints: item.storyPoints, group },
+        { key: item.key, summary: item.summary, status: existing?.status ?? '', statusCategory: existing?.statusCategory ?? '', storyPoints: item.storyPoints, group },
         true,
       );
     }
