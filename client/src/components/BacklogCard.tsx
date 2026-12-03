@@ -23,11 +23,14 @@ export default function BacklogCard({
   onDrop,
   onToggleSelected,
   onEditStoryPoints,
+  isPlanned,
+  onMove,
+  onRemoveFromScope,
 }: {
   item: BacklogItem;
   rank: number;
   /** Marcação ainda não confirmada — só vira `item.selected` (e move a story de coluna) ao clicar em
-   * "Confirmar". */
+   * "Confirmar seleção em massa". */
   checked: boolean;
   /** Mostra de qual sprint a story veio — só faz sentido quando o painel unifica mais de uma. */
   showSprintTag: boolean;
@@ -43,6 +46,14 @@ export default function BacklogCard({
   onToggleSelected: () => void;
   /** Edita o PF direto no Jira (campo Story Points da issue). */
   onEditStoryPoints: (storyPoints: number) => void;
+  /** true se o card está numa coluna "Planejado" — decide o rótulo/direção do botão `onMove`. */
+  isPlanned: boolean;
+  /** Move na hora pra Planejado, ou de volta pro Backlog (mesmo grupo) — sem precisar marcar o
+   * checkbox e confirmar. */
+  onMove: () => void;
+  /** Só vem preenchido pra itens trazidos do backlog do produto (sem sprint própria no Jira) — remove
+   * do plano e devolve pro backlog do produto. `null` esconde o botão pros demais itens. */
+  onRemoveFromScope: (() => void) | null;
 }) {
   const statusColor = STATUS_CATEGORY_COLOR[item.statusCategory] ?? 'var(--text-muted)';
 
@@ -78,7 +89,7 @@ export default function BacklogCard({
           type="checkbox"
           checked={checked}
           onChange={onToggleSelected}
-          title="Incluir no plano da sprint (clique em Confirmar pra aplicar)"
+          title="Marcar pra incluir em seleção em massa (clique em 'Confirmar seleção em massa' pra aplicar todas de uma vez)"
           style={{ marginTop: 3, cursor: 'pointer', flexShrink: 0 }}
         />
         <span
@@ -160,6 +171,27 @@ export default function BacklogCard({
           ))}
         </div>
       )}
+
+      <div style={{ display: 'flex', gap: 6 }}>
+        <button
+          type="button"
+          onClick={onMove}
+          title={isPlanned ? 'Volta pro Backlog desta sprint (sai do planejado)' : 'Move direto pro Planejado desta sprint'}
+          style={moveButtonStyle}
+        >
+          {isPlanned ? '↩️ Voltar pro Backlog' : '✅ Planejar'}
+        </button>
+        {onRemoveFromScope && (
+          <button
+            type="button"
+            onClick={onRemoveFromScope}
+            title="Remove do plano desta sprint e devolve pro Backlog do Produto"
+            style={removeButtonStyle}
+          >
+            🗑️ Remover do plano
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -236,3 +268,23 @@ function StoryPointsBadge({ value, onSave }: { value: number | null; onSave: (va
     </button>
   );
 }
+
+const moveButtonStyle: React.CSSProperties = {
+  padding: '3px 8px',
+  borderRadius: 6,
+  border: '1px solid var(--baseline)',
+  background: 'var(--surface-2)',
+  color: 'var(--text-secondary)',
+  fontSize: 11,
+  cursor: 'pointer',
+};
+
+const removeButtonStyle: React.CSSProperties = {
+  padding: '3px 8px',
+  borderRadius: 6,
+  border: '1px solid var(--status-critical)',
+  background: 'var(--surface-2)',
+  color: 'var(--status-critical)',
+  fontSize: 11,
+  cursor: 'pointer',
+};

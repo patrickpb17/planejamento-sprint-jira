@@ -6,6 +6,7 @@ import {
   saveStoryPoints,
   savePlannedPoints,
   addProductBacklogItem,
+  removeProductBacklogItem,
   syncPlanningHistory,
   ApiError,
 } from '../api/client.js';
@@ -167,18 +168,46 @@ export default function BacklogBoard({
     if (columnGroup(column) !== dragged.group) return;
     const newSelected = isPlannedColumn(column);
     if (dragged.selected === newSelected) return;
+    handleMoveSelection(dragged, newSelected);
+  }
 
-    setItems(items.map((i) => (i.key === draggedKey ? { ...i, selected: newSelected } : i)));
+  /** Move uma story, na hora, entre Backlog e Planejado do mesmo grupo (sem precisar marcar o
+   * checkbox e clicar em Confirmar) — mesmo efeito do arraste entre colunas, só que por um botão no
+   * próprio card. Salva e grava no histórico de Planejados imediatamente. */
+  function handleMoveSelection(item: BacklogItem, toPlanned: boolean) {
+    if (!scopeId || !items || item.selected === toPlanned) return;
+    setItems(items.map((i) => (i.key === item.key ? { ...i, selected: toPlanned } : i)));
     setPendingKeys((current) => {
       const next = new Set(current);
-      if (newSelected) next.add(draggedKey);
-      else next.delete(draggedKey);
+      if (toPlanned) next.add(item.key);
+      else next.delete(item.key);
       return next;
     });
-    saveSelection(scopeId, draggedKey, newSelected).catch(() => {
+    saveSelection(scopeId, item.key, toPlanned).catch(() => {
       /* otimista: uma falha ao salvar não desfaz a mudança local */
     });
-    syncHistoryForOne(scopeId, dragged, newSelected);
+    syncHistoryForOne(scopeId, item, toPlanned);
+  }
+
+  /** Remove do plano desta sprint um item que tinha sido trazido do backlog geral do produto,
+   * devolvendo-o pra lá — só faz sentido pra itens sem sprint própria no Jira (`sprintId === ''`),
+   * já que os demais estão de fato na sprint lá e "voltar pro backlog do produto" não existe pra eles. */
+  function handleRemoveFromScope(item: BacklogItem) {
+    if (!scopeId || !items || item.sprintId !== '') return;
+    setItems(items.filter((i) => i.key !== item.key));
+    setPendingKeys((current) => {
+      const next = new Set(current);
+      next.delete(item.key);
+      return next;
+    });
+    removeProductBacklogItem(scopeId, item.key).catch((err) => {
+      // Desfaz a remoção local e mostra o erro — senão o item "some" sem explicação se a chamada falhar.
+      setProductBacklogError(err instanceof ApiError ? err.message : 'Erro ao remover essa story do plano.');
+      setItems((current) => {
+        const restored = current ?? [];
+        return restored.some((i) => i.key === item.key) ? restored : [...restored, item];
+      });
+    });
   }
 
   /** Traz uma story do backlog geral do produto (fora de qualquer sprint) pro plano desta sprint —
@@ -368,11 +397,15 @@ export default function BacklogBoard({
   const title = sprints.map((s) => s.name).join(' + ');
   const showSprintTag = sprints.length > 1;
 
-  const hasPendingChanges = useMemo(() => {
-    if (!items) return false;
+  // Quantas marcações (checkbox) ainda não foram aplicadas — só essas é que o botão "Confirmar
+  // seleção em massa" afeta; mover ou remover um card pelos botões próprios já salva na hora, sem
+  // depender desse contador.
+  const pendingChangeCount = useMemo(() => {
+    if (!items) return 0;
     const confirmed = selectedKeySet(items);
-    return items.some((i) => confirmed.has(i.key) !== pendingKeys.has(i.key));
+    return items.filter((i) => confirmed.has(i.key) !== pendingKeys.has(i.key)).length;
   }, [items, pendingKeys]);
+  const hasPendingChanges = pendingChangeCount > 0;
 
   // Precisa vir antes dos retornos condicionais abaixo (loading/erro) — um Hook chamado depois de
   // um "return" condicional quebra a ordem dos Hooks entre renders e derruba o componente inteiro
@@ -432,8 +465,14 @@ export default function BacklogBoard({
             <button type="button" onClick={() => setView('planning-history')} style={textButtonStyle}>
               ✅ Planejados
             </button>
-            <button type="button" onClick={handleConfirm} disabled={!hasPendingChanges} style={confirmButtonStyle(hasPendingChanges)}>
-              Confirmar
+            <button
+              type="button"
+              onClick={handleConfirm}
+              disabled={!hasPendingChanges}
+              title="Aplica de uma vez todas as marcações (checkbox) pendentes nos cards e grava no histórico de Planejados — mover ou remover um card pelos botões dele já salva na hora, sem precisar deste botão"
+              style={confirmButtonStyle(hasPendingChanges)}
+            >
+              ✅ Confirmar seleção em massa{pendingChangeCount > 0 ? ` (${pendingChangeCount})` : ''}
             </button>
           </>
         }
@@ -516,7 +555,7 @@ export default function BacklogBoard({
         <Column
           column="backlog-legislacao"
           title="⚖️ Sprint Backlog Exigência Legal"
-          subtitle="Ordenadas pelo prazo mais próximo primeiro — arraste pro Planejado, ou marque e confirme"
+          subtitle='Ordenadas pelo prazo mais próximo primeiro — clique em "✅ Planejar" no card, arraste, ou marque vários e confirme'
           items={columns['backlog-legislacao']}
           pendingKeys={pendingKeys}
           showSprintTag={showSprintTag}
@@ -527,11 +566,13 @@ export default function BacklogBoard({
           onTogglePending={handleTogglePending}
           onToggleAllPending={handleToggleAllPending}
           onEditStoryPoints={handleEditStoryPoints}
+          onMoveSelection={handleMoveSelection}
+          onRemoveFromScope={handleRemoveFromScope}
         />
         <Column
           column="backlog-melhoria"
           title="🔧 Sprint Backlog Melhoria"
-          subtitle="Arraste pra reordenar, ou pro Planejado — ou marque e confirme"
+          subtitle='Arraste pra reordenar, clique em "✅ Planejar" no card, ou marque vários e confirme'
           items={columns['backlog-melhoria']}
           pendingKeys={pendingKeys}
           showSprintTag={showSprintTag}
@@ -542,11 +583,13 @@ export default function BacklogBoard({
           onTogglePending={handleTogglePending}
           onToggleAllPending={handleToggleAllPending}
           onEditStoryPoints={handleEditStoryPoints}
+          onMoveSelection={handleMoveSelection}
+          onRemoveFromScope={handleRemoveFromScope}
         />
         <Column
           column="planejado-legislacao"
           title="✅ Exigência Legal Planejado"
-          subtitle="Ordenadas pelo prazo mais próximo primeiro — arraste de volta pro Backlog, ou desmarque e confirme"
+          subtitle='Ordenadas pelo prazo mais próximo primeiro — clique em "↩️ Voltar pro Backlog" no card, arraste, ou desmarque e confirme'
           items={columns['planejado-legislacao']}
           pendingKeys={pendingKeys}
           showSprintTag={showSprintTag}
@@ -557,11 +600,13 @@ export default function BacklogBoard({
           onTogglePending={handleTogglePending}
           onToggleAllPending={handleToggleAllPending}
           onEditStoryPoints={handleEditStoryPoints}
+          onMoveSelection={handleMoveSelection}
+          onRemoveFromScope={handleRemoveFromScope}
         />
         <Column
           column="planejado-melhoria"
           title="✅ Melhoria Planejado"
-          subtitle="Arraste pra reordenar, ou de volta pro Backlog — ou desmarque e confirme"
+          subtitle='Arraste pra reordenar, clique em "↩️ Voltar pro Backlog" no card, ou desmarque e confirme'
           items={columns['planejado-melhoria']}
           pendingKeys={pendingKeys}
           showSprintTag={showSprintTag}
@@ -572,6 +617,8 @@ export default function BacklogBoard({
           onTogglePending={handleTogglePending}
           onToggleAllPending={handleToggleAllPending}
           onEditStoryPoints={handleEditStoryPoints}
+          onMoveSelection={handleMoveSelection}
+          onRemoveFromScope={handleRemoveFromScope}
         />
       </div>
 
@@ -671,6 +718,8 @@ function Column({
   onTogglePending,
   onToggleAllPending,
   onEditStoryPoints,
+  onMoveSelection,
+  onRemoveFromScope,
 }: {
   column: BacklogColumn;
   title: string;
@@ -685,9 +734,15 @@ function Column({
   onTogglePending: (key: string) => void;
   onToggleAllPending: (keys: string[], select: boolean) => void;
   onEditStoryPoints: (key: string, storyPoints: number) => void;
+  /** Move na hora pra Planejado (deste grupo) ou de volta pro Backlog — botão do próprio card, sem
+   * precisar marcar o checkbox e confirmar. */
+  onMoveSelection: (item: BacklogItem, toPlanned: boolean) => void;
+  /** Remove do plano um item trazido do backlog do produto, devolvendo-o pra lá. */
+  onRemoveFromScope: (item: BacklogItem) => void;
 }) {
   const allChecked = items.length > 0 && items.every((i) => pendingKeys.has(i.key));
   const fixedOrder = isFixedOrderColumn(column);
+  const isPlanned = isPlannedColumn(column);
 
   return (
     <div style={{ flex: 1, minWidth: 300, display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -750,6 +805,9 @@ function Column({
             onDrop={() => onDrop(column, item.key)}
             onToggleSelected={() => onTogglePending(item.key)}
             onEditStoryPoints={(storyPoints) => onEditStoryPoints(item.key, storyPoints)}
+            isPlanned={isPlanned}
+            onMove={() => onMoveSelection(item, !isPlanned)}
+            onRemoveFromScope={item.sprintId === '' ? () => onRemoveFromScope(item) : null}
           />
         ))}
       </div>

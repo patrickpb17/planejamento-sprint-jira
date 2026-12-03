@@ -193,6 +193,15 @@ export function addProductBacklogItem(scopeId: string, key: string): Promise<{ o
   });
 }
 
+/** Remove do plano um item que tinha sido trazido do backlog geral do produto, devolvendo-o pra lá
+ * (só faz sentido pra itens sem sprint própria no Jira — `item.sprintId === ''`). */
+export function removeProductBacklogItem(scopeId: string, key: string): Promise<{ ok: true }> {
+  return request<{ ok: true }>(`/backlog/${encodeURIComponent(scopeId)}/product-backlog/remove`, {
+    method: 'POST',
+    body: JSON.stringify({ key }),
+  });
+}
+
 export function saveCapacityOverride(
   scopeId: string,
   role: 'coding' | 'testing',

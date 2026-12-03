@@ -4,7 +4,7 @@ import { fetchBacklogStories, fetchStoriesByKeys, type RawBacklogStory } from '.
 import type { BacklogItem } from '../domain/types.js';
 import { buildBacklog } from '../compute/backlogTotals.js';
 import { readPriorityState, updatePriorityState } from '../priority/priorityStore.js';
-import { readProductBacklogExtras, addProductBacklogExtra } from '../backlog/productBacklogExtrasStore.js';
+import { readProductBacklogExtras, addProductBacklogExtra, removeProductBacklogExtra } from '../backlog/productBacklogExtrasStore.js';
 import {
   readPlanningState,
   updatePlanningState,
@@ -252,6 +252,27 @@ export function backlogRouter(configPath: string, store: JsonFileStore): Router 
       res.json({ ok: true });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : 'Erro ao trazer o item do backlog do produto.' });
+    }
+  });
+
+  router.post('/backlog/:scopeId/product-backlog/remove', async (req, res) => {
+    const { scopeId } = req.params;
+    const key = typeof req.body?.key === 'string' ? req.body.key.trim() : '';
+    if (!key) {
+      res.status(400).json({ error: 'Informe "key" (chave da issue).' });
+      return;
+    }
+
+    try {
+      await removeProductBacklogExtra(store, scopeId, key);
+      await updatePlanningState(store, (state) => {
+        const scopeState = getScopePlanningState(state, scopeId);
+        return { ...state, [scopeId]: { ...scopeState, selectedKeys: scopeState.selectedKeys.filter((k) => k !== key) } };
+      });
+      await syncPlanningHistory(store, scopeId, [], [key]);
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Erro ao remover o item do plano.' });
     }
   });
 
