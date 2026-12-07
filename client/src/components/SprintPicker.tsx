@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getSprints, ApiError } from '../api/client.js';
+import { getSprints, createPlanningRecord, ApiError } from '../api/client.js';
 import type { SprintOption } from '../types.js';
 import type { Theme } from '../App.js';
 import TopBar from './TopBar.js';
@@ -11,19 +11,32 @@ const STATE_LABEL: Record<string, string> = {
   FUTURE: 'Planejamento/futura',
 };
 
+function todayISO(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
 export default function SprintPicker({
   onPick,
+  onBack,
   onOpenSettings,
   theme,
   onToggleTheme,
 }: {
   onPick: (sprints: SprintOption[]) => void;
+  /** Quando informado, mostra um "← Voltar" (usado quando esta tela abre por cima da lista de
+   * planejamentos salvos, em vez de ser a única tela de entrada). */
+  onBack?: () => void;
   onOpenSettings: () => void;
   theme: Theme;
   onToggleTheme: () => void;
 }) {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
+  const [name, setName] = useState('');
+  const [date, setDate] = useState(todayISO);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     load();
@@ -46,10 +59,29 @@ export default function SprintPicker({
     });
   }
 
-  function confirm() {
+  async function confirm() {
     if (state.status !== 'loaded') return;
     const chosen = state.sprints.filter((s) => checkedIds.has(s.id));
-    if (chosen.length > 0) onPick(chosen);
+    if (chosen.length === 0) return;
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      setSaveError('Dê um nome pra este planejamento.');
+      return;
+    }
+    if (!date) {
+      setSaveError('Informe a data do planejamento.');
+      return;
+    }
+
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await createPlanningRecord({ name: trimmedName, date, sprintIds: chosen.map((s) => s.id) });
+      onPick(chosen);
+    } catch (err) {
+      setSaveError(err instanceof ApiError ? err.message : 'Erro ao salvar o planejamento.');
+      setSaving(false);
+    }
   }
 
   return (
@@ -57,13 +89,35 @@ export default function SprintPicker({
       <TopBar title="Planejamento de backlog" theme={theme} onToggleTheme={onToggleTheme} onOpenSettings={onOpenSettings} />
       <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
         <div style={{ width: 480, display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {onBack && (
+            <button type="button" onClick={onBack} style={backLinkStyle}>
+              ← Voltar pros planejamentos salvos
+            </button>
+          )}
+
           <div>
-            <h2 style={{ fontSize: 16, margin: 0 }}>Escolha a sprint (ou sprints) de planejamento</h2>
+            <h2 style={{ fontSize: 16, margin: 0 }}>Novo planejamento</h2>
             <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '6px 0 0' }}>
-              Sprints abertas ou futuras usadas como backlog/planejamento (sprints já fechadas ficam de fora). Marque mais de
-              uma pra unificar o backlog delas num cálculo só.
+              Dê um nome e escolha a sprint (ou sprints) — sprints abertas ou futuras (sprints já fechadas ficam de fora).
+              Marque mais de uma pra unificar o backlog delas num cálculo só. Depois de salvo, esse planejamento fica
+              disponível pra reabrir, mesmo depois de fechar o painel.
             </p>
           </div>
+
+          <label style={fieldLabelStyle}>
+            Nome do planejamento
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="ex.: Sprint 12 - Contratos"
+              style={inputStyle}
+            />
+          </label>
+
+          <label style={fieldLabelStyle}>
+            Data
+            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={inputStyle} />
+          </label>
 
           {state.status === 'loading' && <p style={{ color: 'var(--text-secondary)', fontSize: 14 }}>Buscando sprints...</p>}
 
@@ -103,8 +157,19 @@ export default function SprintPicker({
                 ))}
               </div>
 
-              <button type="button" onClick={confirm} disabled={checkedIds.size === 0} style={confirmButtonStyle(checkedIds.size > 0)}>
-                {checkedIds.size > 1 ? `Unificar ${checkedIds.size} sprints` : 'Abrir backlog'}
+              {saveError && <p style={{ color: 'var(--status-critical)', fontSize: 13, margin: 0 }}>⚠️ {saveError}</p>}
+
+              <button
+                type="button"
+                onClick={confirm}
+                disabled={checkedIds.size === 0 || saving}
+                style={confirmButtonStyle(checkedIds.size > 0 && !saving)}
+              >
+                {saving
+                  ? 'Salvando...'
+                  : checkedIds.size > 1
+                    ? `Salvar e unificar ${checkedIds.size} sprints`
+                    : 'Salvar e abrir backlog'}
               </button>
             </>
           )}
@@ -113,6 +178,33 @@ export default function SprintPicker({
     </div>
   );
 }
+
+const fieldLabelStyle: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 6,
+  fontSize: 13,
+  color: 'var(--text-secondary)',
+};
+
+const inputStyle: React.CSSProperties = {
+  padding: '8px 10px',
+  borderRadius: 8,
+  border: '1px solid var(--baseline)',
+  background: 'var(--surface-1)',
+  color: 'var(--text-primary)',
+  fontSize: 14,
+};
+
+const backLinkStyle: React.CSSProperties = {
+  alignSelf: 'flex-start',
+  padding: 0,
+  border: 'none',
+  background: 'none',
+  color: 'var(--text-secondary)',
+  fontSize: 13,
+  cursor: 'pointer',
+};
 
 const sprintOptionStyle: React.CSSProperties = {
   display: 'flex',

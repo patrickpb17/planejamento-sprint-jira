@@ -18,6 +18,10 @@ planejado frente aos pontos planejados da sprint.
   primeiro (não dá pra reordenar manualmente ali, só mover de coluna).
 - Dá pra **selecionar mais de uma sprint** (ex.: uma do Compras e outra da
   Frotas) e unificar o cálculo num backlog só.
+- **🗂️ Meus planejamentos**: a tela de entrada lista os planejamentos já
+  cadastrados (nome, data e sprint(s) escolhidas) pra reabrir com um clique —
+  sobrevive a F5 e a fechar/abrir o painel de novo. "➕ Novo planejamento"
+  cria um novo cadastro (nome + data + sprint(s)).
 - Checkbox + botão **✅ Confirmar seleção em massa** pra marcar várias
   stories de uma vez e confirmar em lote (seleção em massa por coluna também
   disponível) — uma story já confirmada como planejada trava o checkbox
@@ -25,7 +29,9 @@ planejado frente aos pontos planejados da sprint.
 - **✅ Planejados**: histórico de tudo que já foi planejado, agrupado por
   sprint (clique pra abrir a lista de stories dela) — continua acessível
   mesmo depois que a sprint fecha no Jira. Dá pra remover uma sprint inteira
-  do histórico, ou limpar tudo.
+  do histórico, ou limpar tudo. Acessível direto da tela de entrada (sem
+  precisar escolher sprint antes), já que é um histórico global, e também de
+  dentro do board de qualquer planejamento aberto.
 - **👥 Capacidade do Time**: tela separada que reproduz o cálculo da planilha
   "Cálculo de tempo nas Sprints" — time de Codificação e Teste, dias
   disponíveis (com férias/ausências marcadas automaticamente a partir do
@@ -83,10 +89,11 @@ Sem essas duas variáveis, o painel volta a usar arquivos locais normalmente.
   backlog (4 colunas + Backlog do Produto), com arrastar-e-soltar pra
   reordenar e botões pra mover entre Backlog/Planejado.
 - A ordem de prioridade, a seleção confirmada, os pontos planejados, a
-  configuração/overrides de capacidade do time e o histórico de planejamentos
-  ficam salvos em `priority-order.json`, `planning-state.json`,
-  `team-capacity-config.json`, `team-capacity-overrides.json`,
-  `team-capacity-history.json` e `planning-history.json` (por sprint ou
+  configuração/overrides de capacidade do time, o histórico de planejamentos
+  e os cadastros de "Meus planejamentos" ficam salvos em
+  `priority-order.json`, `planning-state.json`, `team-capacity-config.json`,
+  `team-capacity-overrides.json`, `team-capacity-history.json`,
+  `planning-history.json` e `planning-records.json` (por sprint ou
   conjunto de sprints) — local por padrão, ou numa pasta compartilhada do
   Google Drive, se configurado. Nada disso mexe no Jira, exceto a edição do
   PF de cada story e a atribuição/remoção de sprint ao trazer/remover um item
@@ -109,8 +116,9 @@ Só precisa refazer se for recriar do zero, ou se a chave vazar/expirar:
 4. **Faça upload manual, pra dentro dessa pasta, dos arquivos de estado que já
    existem localmente** (`priority-order.json`, `planning-state.json`,
    `team-capacity-config.json`, `team-capacity-overrides.json`,
-   `team-capacity-history.json`, `planning-history.json`, e
-   `absence-events.json` se for usar o calendário de ausências). Isso é
+   `team-capacity-history.json`, `planning-history.json`,
+   `planning-records.json`, e `absence-events.json` se for usar o calendário
+   de ausências). Isso é
    necessário porque uma conta de serviço não tem cota de armazenamento
    própria e não consegue **criar** arquivo novo numa pasta de "Meu Drive"
    comum — só **atualizar** um que já existe. Se faltar algum desses arquivos

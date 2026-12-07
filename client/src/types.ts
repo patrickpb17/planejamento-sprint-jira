@@ -122,6 +122,16 @@ export interface TeamCapacityResponse {
   totalPoints: number;
 }
 
+/** Cadastro nomeado de "quais sprints eu uso pra planejar" — pra reabrir o mesmo conjunto depois
+ * sem precisar marcar os checkboxes de novo (sobrevive a F5, fechar e abrir o painel). */
+export interface PlanningRecord {
+  id: string;
+  name: string;
+  date: string;
+  sprintIds: string[];
+  createdAt: string;
+}
+
 export interface CapacityHistoryEntry {
   id: string;
   scopeId: string;

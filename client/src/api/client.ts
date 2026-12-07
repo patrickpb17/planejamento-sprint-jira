@@ -3,6 +3,7 @@ import type {
   CapacityConfig,
   CapacityHistoryEntry,
   PlanningHistoryEntry,
+  PlanningRecord,
   ProductBacklogItem,
   SprintOption,
   TeamCapacityResponse,
@@ -45,6 +46,18 @@ export function saveConfig(input: SaveConfigInput): Promise<AppConfig> {
 
 export function getSprints(): Promise<{ sprints: SprintOption[] }> {
   return request<{ sprints: SprintOption[] }>('/sprints');
+}
+
+export function getPlanningRecords(): Promise<{ items: PlanningRecord[] }> {
+  return request<{ items: PlanningRecord[] }>('/planning-records');
+}
+
+export function createPlanningRecord(input: { name: string; date: string; sprintIds: string[] }): Promise<PlanningRecord> {
+  return request<PlanningRecord>('/planning-records', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export function deletePlanningRecord(id: string): Promise<{ ok: true }> {
+  return request<{ ok: true }>(`/planning-records/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
 /** `sprintIds` com mais de um id unifica várias sprints num backlog só. */

@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { getConfig, getSprints } from './api/client.js';
 import type { SprintOption } from './types.js';
 import SettingsScreen from './components/SettingsScreen.js';
-import SprintPicker from './components/SprintPicker.js';
+import PlanningHub from './components/PlanningHub.js';
 import BacklogBoard from './components/BacklogBoard.js';
+import PlanningHistoryScreen from './components/PlanningHistoryScreen.js';
 
 type AppState =
   | { status: 'loading' }
@@ -39,6 +40,7 @@ function writeSprintIdsToUrl(ids: string[]): void {
 export default function App() {
   const [state, setState] = useState<AppState>({ status: 'loading' });
   const [showSettings, setShowSettings] = useState(false);
+  const [showPlanningHistory, setShowPlanningHistory] = useState(false);
   const [selectedSprints, setSelectedSprints] = useState<SprintOption[] | null>(null);
   const [theme, setTheme] = useState<Theme>(getInitialTheme);
   // Começa "true" só quando a URL já traz uma sprint salva — evita piscar a tela de escolher
@@ -118,15 +120,20 @@ export default function App() {
     );
   }
 
+  if (showPlanningHistory) {
+    return <PlanningHistoryScreen onClose={() => setShowPlanningHistory(false)} />;
+  }
+
   if (restoringFromUrl) {
     return <CenteredMessage text="Carregando..." />;
   }
 
   if (!selectedSprints || selectedSprints.length === 0) {
     return (
-      <SprintPicker
+      <PlanningHub
         onPick={pickSprints}
         onOpenSettings={() => setShowSettings(true)}
+        onOpenHistory={() => setShowPlanningHistory(true)}
         theme={theme}
         onToggleTheme={toggleTheme}
       />

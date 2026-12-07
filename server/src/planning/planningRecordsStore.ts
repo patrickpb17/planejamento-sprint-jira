@@ -1,0 +1,48 @@
+import { randomUUID } from 'node:crypto';
+import type { JsonFileStore } from '../storage/jsonFileStore.js';
+
+export const PLANNING_RECORDS_FILE = 'planning-records.json';
+
+/**
+ * Cadastro nomeado de "quais sprints eu uso pra planejar" — guardado à parte da seleção de sprint
+ * em si (que hoje só vive na URL/estado do navegador) pra dar um jeito de reabrir o mesmo conjunto
+ * de sprints depois (um F5, fechar e abrir o painel, ou abrir em outra máquina) sem precisar marcar
+ * os checkboxes nem lembrar quais sprints eram, de novo.
+ */
+export interface PlanningRecord {
+  id: string;
+  name: string;
+  /** Data (YYYY-MM-DD) que o usuário deu ao planejamento — livre, não necessariamente a data de hoje. */
+  date: string;
+  sprintIds: string[];
+  createdAt: string;
+}
+
+export type PlanningRecords = Record<string, PlanningRecord>;
+
+export function readPlanningRecords(store: JsonFileStore): Promise<PlanningRecords> {
+  return store.read(PLANNING_RECORDS_FILE, {});
+}
+
+export async function createPlanningRecord(
+  store: JsonFileStore,
+  input: { name: string; date: string; sprintIds: string[] },
+): Promise<PlanningRecord> {
+  const record: PlanningRecord = {
+    id: randomUUID(),
+    name: input.name,
+    date: input.date,
+    sprintIds: input.sprintIds,
+    createdAt: new Date().toISOString(),
+  };
+  await store.update<PlanningRecords>(PLANNING_RECORDS_FILE, {}, (current) => ({ ...current, [record.id]: record }));
+  return record;
+}
+
+export function deletePlanningRecord(store: JsonFileStore, id: string): Promise<PlanningRecords> {
+  return store.update<PlanningRecords>(PLANNING_RECORDS_FILE, {}, (current) => {
+    const next = { ...current };
+    delete next[id];
+    return next;
+  });
+}
