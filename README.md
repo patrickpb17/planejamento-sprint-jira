@@ -6,8 +6,9 @@ Jira. Separa o que é **exigência legal/regulatória** do que é **melhoria**
 grupo — e mostra o total de PF estimado, horas por PF e o quanto já está
 planejado frente aos pontos planejados da sprint.
 
-- **📋 Backlog do Produto**: consulta as Stories do projeto que ainda não
-  estão em nenhuma sprint (priorizadas e disponíveis) — botões "+ Backlog"/
+- **📋 Backlog do Produto**: consulta as Stories da Vertical configurada
+  (unifica todos os projetos/sistemas dela, não só um) que ainda não estão em
+  nenhuma sprint (priorizadas e disponíveis) — botões "+ Backlog"/
   "+ Planejado" em cada card trazem a story pro plano desta sprint, e também
   atribuem a sprint de verdade no Jira quando dá pra saber qual (sprint única
   selecionada, ou uma delas ativa). "🗑️ Remover do plano" desfaz isso.

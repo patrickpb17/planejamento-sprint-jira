@@ -7,20 +7,19 @@ const PAGE_SIZE = 30;
 const SEARCH_DEBOUNCE_MS = 350;
 
 /**
- * Coluna de consulta do backlog geral do produto — todas as Stories do mesmo projeto do Jira que
- * ainda não estão em nenhuma sprint, replicando a tela "Priorização de backlog" do Jira
- * (`secure/SprintAction.jspa`): as já priorizadas (`Priorizado = Sim`) primeiro, na mesma ordem de
- * lá (Rank nativo do Jira), e o restante buscável/paginado abaixo. Use os botões "+ Backlog"/
- * "+ Planejado" de cada card pra trazê-lo pro plano desta sprint (sem arraste — tirado por não ser
- * confiável o bastante entre navegadores).
+ * Coluna de consulta do backlog geral do produto — todas as Stories da mesma Vertical (não um
+ * projeto só do Jira — uma Vertical pode abranger vários projetos/sistemas, e esta coluna já
+ * unifica todos eles) que ainda não estão em nenhuma sprint, replicando a tela "Priorização de
+ * backlog" do Jira (`secure/SprintAction.jspa`): as já priorizadas (`Priorizado = Sim`) primeiro,
+ * na mesma ordem de lá (Rank nativo do Jira), e o restante buscável/paginado abaixo. Use os botões
+ * "+ Backlog"/"+ Planejado" de cada card pra trazê-lo pro plano desta sprint (sem arraste — tirado
+ * por não ser confiável o bastante entre navegadores).
  */
 export default function ProductBacklogColumn({
-  projectKey,
   onAdd,
   error,
   scopeKeys,
 }: {
-  projectKey: string | null;
   onAdd: (item: ProductBacklogItem, toPlanned: boolean) => void;
   /** Erro da última tentativa de trazer um item pro plano. */
   error: string | null;
@@ -42,21 +41,19 @@ export default function ProductBacklogColumn({
   const requestIdRef = useRef(0);
 
   useEffect(() => {
-    if (!projectKey) return;
     setPrioritized(null);
     setPrioritizedError(null);
-    getPrioritizedProductBacklog(projectKey)
+    getPrioritizedProductBacklog()
       .then((res) => setPrioritized(res.items))
       .catch((err) => setPrioritizedError(err instanceof ApiError ? err.message : 'Erro ao buscar as priorizadas.'));
-  }, [projectKey]);
+  }, []);
 
   useEffect(() => {
-    if (!projectKey) return;
     const requestId = ++requestIdRef.current;
     setLoadingAvailable(true);
     setAvailableError(null);
     const timer = setTimeout(() => {
-      searchAvailableProductBacklog(projectKey, search, 0, PAGE_SIZE)
+      searchAvailableProductBacklog(search, 0, PAGE_SIZE)
         .then((page) => {
           if (requestIdRef.current !== requestId) return;
           setAvailable(page.items);
@@ -72,12 +69,11 @@ export default function ProductBacklogColumn({
         });
     }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [projectKey, search]);
+  }, [search]);
 
   function loadMore() {
-    if (!projectKey) return;
     setLoadingMore(true);
-    searchAvailableProductBacklog(projectKey, search, available.length, PAGE_SIZE)
+    searchAvailableProductBacklog(search, available.length, PAGE_SIZE)
       .then((page) => {
         setAvailable((current) => [...current, ...page.items]);
         setHasMore(page.hasMore);
@@ -85,8 +81,6 @@ export default function ProductBacklogColumn({
       .catch((err) => setAvailableError(err instanceof ApiError ? err.message : 'Erro ao buscar mais itens.'))
       .finally(() => setLoadingMore(false));
   }
-
-  if (!projectKey) return null;
 
   const visiblePrioritized = prioritized?.filter((item) => !scopeKeys.has(item.key)) ?? null;
   const visibleAvailable = available.filter((item) => !scopeKeys.has(item.key));

@@ -31,13 +31,13 @@ function mapHit(hit: ProductBacklogHit): ProductBacklogItem {
   };
 }
 
-/** Base da JQL do backlog geral do produto: Stories do projeto que não estão em nenhuma sprint e
- * não estão concluídas — o mesmo universo das telas "Priorização de backlog"/"Planejamento de
- * sprint" do Jira (`secure/SprintAction.jspa`), só que por projeto (lá chamado de "vertical" na
- * tela, mas é o campo nativo de projeto do Jira, não o campfield customizado "Vertical" que o
- * resto deste painel usa). */
-function baseJql(projectKey: string): string {
-  return `project = ${quoteJql(projectKey)} AND issuetype = Story AND sprint is EMPTY AND statusCategory != Done`;
+/** Base da JQL do backlog geral do produto: Stories que não estão em nenhuma sprint e não estão
+ * concluídas, filtradas pela mesma Vertical (campo customizado) usada no resto do painel — não o
+ * campo nativo de projeto do Jira. Uma Vertical pode abranger mais de um projeto/"sistema" (ex.:
+ * Compras e Frotas), e é assim que o backlog do produto fica unificado entre eles, igual já
+ * acontece pro board ao vivo e pro seletor de sprints (`fetchBacklog.ts`/`discoverSprints.ts`). */
+function baseJql(vertical: string): string {
+  return `vertical = ${quoteJql(vertical)} AND issuetype = Story AND sprint is EMPTY AND statusCategory != Done`;
 }
 
 /**
@@ -47,11 +47,11 @@ function baseJql(projectKey: string): string {
  * Lista tipicamente pequena (curada à mão), então busca tudo de uma vez.
  */
 export async function fetchPrioritizedProductBacklog(
-  projectKey: string,
+  vertical: string,
   credentials: JiraCredentials,
 ): Promise<ProductBacklogItem[]> {
   const hits = await searchAllIssues<ProductBacklogHit>(
-    `${baseJql(projectKey)} AND ${PRIORITIZED_FIELD} = Sim ORDER BY Rank ASC`,
+    `${baseJql(vertical)} AND ${PRIORITIZED_FIELD} = Sim ORDER BY Rank ASC`,
     [STORY_POINTS_FIELD, LEGAL_REQUIREMENT_FIELD],
     credentials,
   );
@@ -72,14 +72,14 @@ const ISSUE_KEY_PATTERN = /^[A-Z][A-Z0-9]*-\d+$/;
  * resumo).
  */
 export async function searchAvailableProductBacklog(
-  projectKey: string,
+  vertical: string,
   search: string,
   startAt: number,
   maxResults: number,
   credentials: JiraCredentials,
 ): Promise<AvailableProductBacklogPage> {
   const trimmed = search.trim();
-  let jql = `${baseJql(projectKey)} AND (${PRIORITIZED_FIELD} is EMPTY OR ${PRIORITIZED_FIELD} != Sim)`;
+  let jql = `${baseJql(vertical)} AND (${PRIORITIZED_FIELD} is EMPTY OR ${PRIORITIZED_FIELD} != Sim)`;
   if (trimmed) {
     jql += ISSUE_KEY_PATTERN.test(trimmed)
       ? ` AND key = ${quoteJql(trimmed)}`

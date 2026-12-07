@@ -452,8 +452,6 @@ export default function BacklogBoard({
     );
   }
 
-  const projectKey = items && items.length > 0 ? items[0]!.key.split('-')[0]! : null;
-
   const columns: Record<BacklogColumn, BacklogItem[]> = {
     'backlog-legislacao': [],
     'planejado-legislacao': [],
@@ -562,7 +560,6 @@ export default function BacklogBoard({
 
       <div style={{ flex: 1, overflow: 'auto', padding: 24, display: 'flex', gap: 24 }}>
         <ProductBacklogColumn
-          projectKey={projectKey}
           onAdd={(item, toPlanned) => handleAddFromProductBacklog(item, toPlanned ? 'planejado-legislacao' : 'backlog-legislacao')}
           error={productBacklogError}
           scopeKeys={scopeKeys}

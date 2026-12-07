@@ -166,8 +166,8 @@ export function deleteCapacityHistoryEntry(id: string): Promise<{ ok: true }> {
   return request<{ ok: true }>(`/team-capacity/history/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
-export function getPrioritizedProductBacklog(projectKey: string): Promise<{ items: ProductBacklogItem[] }> {
-  return request<{ items: ProductBacklogItem[] }>(`/product-backlog/prioritized?projectKey=${encodeURIComponent(projectKey)}`);
+export function getPrioritizedProductBacklog(): Promise<{ items: ProductBacklogItem[] }> {
+  return request<{ items: ProductBacklogItem[] }>('/product-backlog/prioritized');
 }
 
 export interface AvailableProductBacklogPage {
@@ -176,14 +176,8 @@ export interface AvailableProductBacklogPage {
   hasMore: boolean;
 }
 
-export function searchAvailableProductBacklog(
-  projectKey: string,
-  search: string,
-  startAt: number,
-  maxResults: number,
-): Promise<AvailableProductBacklogPage> {
+export function searchAvailableProductBacklog(search: string, startAt: number, maxResults: number): Promise<AvailableProductBacklogPage> {
   const params = new URLSearchParams({
-    projectKey,
     search,
     startAt: String(startAt),
     maxResults: String(maxResults),
