@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getPlanningRecords, deletePlanningRecord, getSprints, ApiError } from '../api/client.js';
+import { getPlanningRecords, deletePlanningRecord, renamePlanningRecord, getSprints, ApiError } from '../api/client.js';
 import { formatDateBr } from '../format.js';
 import type { PlanningRecord, SprintOption } from '../types.js';
 import type { Theme } from '../App.js';
@@ -33,6 +33,8 @@ export default function PlanningHub({
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState('');
 
   useEffect(() => {
     if (view === 'list') load();
@@ -58,6 +60,33 @@ export default function PlanningHub({
       return;
     }
     onPick(matched);
+  }
+
+  function startEditing(record: PlanningRecord) {
+    setActionError(null);
+    setEditingId(record.id);
+    setEditingName(record.name);
+  }
+
+  async function saveEditing(id: string) {
+    const trimmed = editingName.trim();
+    if (!trimmed) {
+      setActionError('Dê um nome pro planejamento.');
+      return;
+    }
+    setBusyId(id);
+    setActionError(null);
+    try {
+      const updated = await renamePlanningRecord(id, trimmed);
+      setState((current) =>
+        current.status === 'loaded' ? { ...current, records: current.records.map((r) => (r.id === id ? updated : r)) } : current,
+      );
+      setEditingId(null);
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : 'Erro ao renomear o planejamento.');
+    } finally {
+      setBusyId(null);
+    }
   }
 
   async function removeRecord(record: PlanningRecord) {
@@ -143,28 +172,58 @@ export default function PlanningHub({
               const sprintNames = record.sprintIds
                 .map((id) => state.sprints.find((s) => s.id === id)?.name ?? null)
                 .filter((n): n is string => n !== null);
+              const isEditing = editingId === record.id;
               return (
                 <div key={record.id} style={recordRowStyle}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
-                    <span style={{ fontWeight: 600 }}>{record.name}</span>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0, flex: 1 }}>
+                    {isEditing ? (
+                      <input
+                        autoFocus
+                        value={editingName}
+                        onChange={(e) => setEditingName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') saveEditing(record.id);
+                          if (e.key === 'Escape') setEditingId(null);
+                        }}
+                        style={editInputStyle}
+                      />
+                    ) : (
+                      <span style={{ fontWeight: 600 }}>{record.name}</span>
+                    )}
                     <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                       {formatDateBr(record.date) ?? record.date} ·{' '}
                       {sprintNames.length > 0 ? sprintNames.join(', ') : `${record.sprintIds.length} sprint(s) não encontrada(s) — já fechou?`}
                     </span>
                   </div>
                   <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
-                    <button type="button" onClick={() => openRecord(record)} style={openButtonStyle}>
-                      Abrir
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => removeRecord(record)}
-                      disabled={busyId === record.id}
-                      title="Remover este cadastro da lista"
-                      style={removeButtonStyle}
-                    >
-                      🗑️
-                    </button>
+                    {isEditing ? (
+                      <>
+                        <button type="button" onClick={() => saveEditing(record.id)} disabled={busyId === record.id} style={openButtonStyle}>
+                          Salvar
+                        </button>
+                        <button type="button" onClick={() => setEditingId(null)} disabled={busyId === record.id} style={retryButtonStyle}>
+                          Cancelar
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button type="button" onClick={() => openRecord(record)} style={openButtonStyle}>
+                          Abrir
+                        </button>
+                        <button type="button" onClick={() => startEditing(record)} title="Renomear este planejamento" style={editButtonStyle}>
+                          ✏️
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeRecord(record)}
+                          disabled={busyId === record.id}
+                          title="Remover este cadastro da lista"
+                          style={removeButtonStyle}
+                        >
+                          🗑️
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               );
@@ -230,6 +289,27 @@ const openButtonStyle: React.CSSProperties = {
   fontSize: 13,
   fontWeight: 600,
   cursor: 'pointer',
+};
+
+const editButtonStyle: React.CSSProperties = {
+  padding: '6px 10px',
+  borderRadius: 8,
+  border: '1px solid var(--baseline)',
+  background: 'var(--surface-2)',
+  color: 'var(--text-primary)',
+  fontSize: 13,
+  cursor: 'pointer',
+};
+
+const editInputStyle: React.CSSProperties = {
+  padding: '5px 8px',
+  borderRadius: 6,
+  border: '1px solid var(--baseline)',
+  background: 'var(--page-plane)',
+  color: 'var(--text-primary)',
+  fontSize: 14,
+  fontWeight: 600,
+  width: '100%',
 };
 
 const removeButtonStyle: React.CSSProperties = {

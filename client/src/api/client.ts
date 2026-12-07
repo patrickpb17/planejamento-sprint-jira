@@ -60,6 +60,13 @@ export function deletePlanningRecord(id: string): Promise<{ ok: true }> {
   return request<{ ok: true }>(`/planning-records/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
+export function renamePlanningRecord(id: string, name: string): Promise<PlanningRecord> {
+  return request<PlanningRecord>(`/planning-records/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ name }),
+  });
+}
+
 /** `sprintIds` com mais de um id unifica várias sprints num backlog só. */
 export function getBacklog(sprintIds: string[]): Promise<BacklogResponse> {
   const params = new URLSearchParams();

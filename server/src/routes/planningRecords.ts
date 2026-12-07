@@ -1,6 +1,11 @@
 import { Router } from 'express';
 import type { JsonFileStore } from '../storage/jsonFileStore.js';
-import { readPlanningRecords, createPlanningRecord, deletePlanningRecord } from '../planning/planningRecordsStore.js';
+import {
+  readPlanningRecords,
+  createPlanningRecord,
+  updatePlanningRecordName,
+  deletePlanningRecord,
+} from '../planning/planningRecordsStore.js';
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -37,6 +42,25 @@ export function planningRecordsRouter(store: JsonFileStore): Router {
       res.json(record);
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : 'Erro ao salvar o planejamento.' });
+    }
+  });
+
+  router.patch('/planning-records/:id', async (req, res) => {
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    if (!name) {
+      res.status(400).json({ error: 'Informe um nome para o planejamento.' });
+      return;
+    }
+
+    try {
+      const record = await updatePlanningRecordName(store, req.params.id, name);
+      if (!record) {
+        res.status(404).json({ error: 'Planejamento não encontrado.' });
+        return;
+      }
+      res.json(record);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Erro ao renomear o planejamento.' });
     }
   });
 

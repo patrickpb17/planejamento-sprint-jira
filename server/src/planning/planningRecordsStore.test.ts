@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { JsonFileStore } from '../storage/jsonFileStore.js';
-import { createPlanningRecord, deletePlanningRecord, readPlanningRecords } from './planningRecordsStore.js';
+import { createPlanningRecord, deletePlanningRecord, readPlanningRecords, updatePlanningRecordName } from './planningRecordsStore.js';
 
 function fakeStore(): JsonFileStore {
   const files = new Map<string, unknown>();
@@ -59,5 +59,24 @@ describe('planningRecordsStore', () => {
     await deletePlanningRecord(store, 'nao-existe');
 
     expect(await readPlanningRecords(store)).toEqual({ [a.id]: a });
+  });
+
+  test('renames a record, keeping its other fields untouched', async () => {
+    const store = fakeStore();
+    const a = await createPlanningRecord(store, { name: 'A', date: '2026-12-01', sprintIds: ['1'] });
+
+    const updated = await updatePlanningRecordName(store, a.id, 'A renomeado');
+
+    expect(updated).toEqual({ ...a, name: 'A renomeado' });
+    expect(await readPlanningRecords(store)).toEqual({ [a.id]: updated });
+  });
+
+  test('renaming an id that does not exist returns null and creates nothing', async () => {
+    const store = fakeStore();
+
+    const updated = await updatePlanningRecordName(store, 'nao-existe', 'Novo nome');
+
+    expect(updated).toBeNull();
+    expect(await readPlanningRecords(store)).toEqual({});
   });
 });

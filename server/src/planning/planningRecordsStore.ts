@@ -39,6 +39,18 @@ export async function createPlanningRecord(
   return record;
 }
 
+/** Renomeia um cadastro já salvo. `null` se o id não existir (nada é criado). */
+export async function updatePlanningRecordName(store: JsonFileStore, id: string, name: string): Promise<PlanningRecord | null> {
+  let updated: PlanningRecord | null = null;
+  await store.update<PlanningRecords>(PLANNING_RECORDS_FILE, {}, (current) => {
+    const existing = current[id];
+    if (!existing) return current;
+    updated = { ...existing, name };
+    return { ...current, [id]: updated };
+  });
+  return updated;
+}
+
 export function deletePlanningRecord(store: JsonFileStore, id: string): Promise<PlanningRecords> {
   return store.update<PlanningRecords>(PLANNING_RECORDS_FILE, {}, (current) => {
     const next = { ...current };
