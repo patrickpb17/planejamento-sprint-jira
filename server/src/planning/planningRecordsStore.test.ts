@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { JsonFileStore } from '../storage/jsonFileStore.js';
-import { createPlanningRecord, deletePlanningRecord, readPlanningRecords, updatePlanningRecordName } from './planningRecordsStore.js';
+import { createPlanningRecord, deletePlanningRecord, readPlanningRecords, updatePlanningRecord } from './planningRecordsStore.js';
 
 function fakeStore(): JsonFileStore {
   const files = new Map<string, unknown>();
@@ -65,16 +65,26 @@ describe('planningRecordsStore', () => {
     const store = fakeStore();
     const a = await createPlanningRecord(store, { name: 'A', date: '2026-12-01', sprintIds: ['1'] });
 
-    const updated = await updatePlanningRecordName(store, a.id, 'A renomeado');
+    const updated = await updatePlanningRecord(store, a.id, { name: 'A renomeado' });
 
     expect(updated).toEqual({ ...a, name: 'A renomeado' });
     expect(await readPlanningRecords(store)).toEqual({ [a.id]: updated });
   });
 
-  test('renaming an id that does not exist returns null and creates nothing', async () => {
+  test('adds sprintIds to a record, keeping its other fields untouched', async () => {
+    const store = fakeStore();
+    const a = await createPlanningRecord(store, { name: 'A', date: '2026-12-01', sprintIds: ['1'] });
+
+    const updated = await updatePlanningRecord(store, a.id, { sprintIds: ['1', '2'] });
+
+    expect(updated).toEqual({ ...a, sprintIds: ['1', '2'] });
+    expect(await readPlanningRecords(store)).toEqual({ [a.id]: updated });
+  });
+
+  test('updating an id that does not exist returns null and creates nothing', async () => {
     const store = fakeStore();
 
-    const updated = await updatePlanningRecordName(store, 'nao-existe', 'Novo nome');
+    const updated = await updatePlanningRecord(store, 'nao-existe', { name: 'Novo nome' });
 
     expect(updated).toBeNull();
     expect(await readPlanningRecords(store)).toEqual({});

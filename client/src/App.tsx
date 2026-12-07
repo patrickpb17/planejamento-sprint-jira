@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getConfig, getSprints, getPlanningRecords } from './api/client.js';
+import { getConfig, getSprints, getPlanningRecords, updatePlanningRecordSprintIds } from './api/client.js';
 import type { PlanningRecord, SprintOption } from './types.js';
 import SettingsScreen from './components/SettingsScreen.js';
 import PlanningHub from './components/PlanningHub.js';
@@ -50,7 +50,7 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [showPlanningHistory, setShowPlanningHistory] = useState(false);
   const [selectedSprints, setSelectedSprints] = useState<SprintOption[] | null>(null);
-  const [activePlanName, setActivePlanName] = useState<string | null>(null);
+  const [activePlan, setActivePlan] = useState<PlanningRecord | null>(null);
   const [theme, setTheme] = useState<Theme>(getInitialTheme);
   // Começa "true" só quando a URL já traz uma sprint salva — evita piscar a tela de escolher
   // sprint por um instante antes da restauração terminar.
@@ -86,7 +86,7 @@ export default function App() {
         if (matched.length > 0) {
           setSelectedSprints(matched);
           const record = recordsRes?.items.find((r) => r.id === planId);
-          if (record) setActivePlanName(record.name);
+          if (record) setActivePlan(record);
         } else {
           writeSelectionToUrl([], null); // ids na URL não existem mais (ex.: sprint fechou)
         }
@@ -104,17 +104,32 @@ export default function App() {
 
   function pickSprints(sprints: SprintOption[], record: PlanningRecord) {
     setSelectedSprints(sprints);
-    setActivePlanName(record.name);
+    setActivePlan(record);
     writeSelectionToUrl(sprints.map((s) => s.id), record.id);
   }
 
   function clearSprints() {
     setSelectedSprints(null);
-    setActivePlanName(null);
+    setActivePlan(null);
     writeSelectionToUrl([], null);
     const url = new URL(window.location.href);
     url.searchParams.delete('view');
     window.history.replaceState(null, '', url);
+  }
+
+  /** Unifica mais uma sprint ao cadastro já aberto (`activePlan`), sem precisar criar um
+   * planejamento novo só pra marcar mais de uma sprint. */
+  async function addSprintsToActivePlan(newSprints: SprintOption[]) {
+    if (!activePlan) return;
+    const mergedIds = Array.from(new Set([...activePlan.sprintIds, ...newSprints.map((s) => s.id)]));
+    const updated = await updatePlanningRecordSprintIds(activePlan.id, mergedIds);
+    setActivePlan(updated);
+    setSelectedSprints((current) => {
+      const existingIds = new Set((current ?? []).map((s) => s.id));
+      const added = newSprints.filter((s) => !existingIds.has(s.id));
+      return [...(current ?? []), ...added];
+    });
+    writeSelectionToUrl(mergedIds, updated.id);
   }
 
   if (state.status === 'loading') {
@@ -160,8 +175,9 @@ export default function App() {
   return (
     <BacklogBoard
       sprints={selectedSprints}
-      planName={activePlanName}
+      plan={activePlan}
       onChangeSprint={clearSprints}
+      onAddSprints={addSprintsToActivePlan}
       onOpenSettings={() => setShowSettings(true)}
       theme={theme}
       onToggleTheme={toggleTheme}

@@ -18,7 +18,9 @@ planejado frente aos pontos planejados da sprint.
 - A coluna de **Exigência Legal** é sempre ordenada pelo prazo mais próximo
   primeiro (não dá pra reordenar manualmente ali, só mover de coluna).
 - Dá pra **selecionar mais de uma sprint** (ex.: uma do Compras e outra da
-  Frotas) e unificar o cálculo num backlog só.
+  Frotas) e unificar o cálculo num backlog só — e dá pra ir **adicionando mais
+  sprints depois** a um planejamento já aberto ("➕ Sprint" no board), sem
+  precisar criar um cadastro novo só pra isso.
 - **🗂️ Meus planejamentos**: a tela de entrada lista os planejamentos já
   cadastrados (nome, data e sprint(s) escolhidas) pra reabrir com um clique —
   sobrevive a F5 e a fechar/abrir o painel de novo. "➕ Novo planejamento"

@@ -3,7 +3,7 @@ import type { JsonFileStore } from '../storage/jsonFileStore.js';
 import {
   readPlanningRecords,
   createPlanningRecord,
-  updatePlanningRecordName,
+  updatePlanningRecord,
   deletePlanningRecord,
 } from '../planning/planningRecordsStore.js';
 
@@ -46,21 +46,42 @@ export function planningRecordsRouter(store: JsonFileStore): Router {
   });
 
   router.patch('/planning-records/:id', async (req, res) => {
-    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
-    if (!name) {
-      res.status(400).json({ error: 'Informe um nome para o planejamento.' });
+    const patch: { name?: string; sprintIds?: string[] } = {};
+
+    if (req.body?.name !== undefined) {
+      const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+      if (!name) {
+        res.status(400).json({ error: 'Informe um nome para o planejamento.' });
+        return;
+      }
+      patch.name = name;
+    }
+
+    if (req.body?.sprintIds !== undefined) {
+      const sprintIds = Array.isArray(req.body.sprintIds)
+        ? req.body.sprintIds.filter((id: unknown): id is string => typeof id === 'string')
+        : [];
+      if (sprintIds.length === 0) {
+        res.status(400).json({ error: 'Selecione ao menos uma sprint.' });
+        return;
+      }
+      patch.sprintIds = sprintIds;
+    }
+
+    if (patch.name === undefined && patch.sprintIds === undefined) {
+      res.status(400).json({ error: 'Nada para atualizar.' });
       return;
     }
 
     try {
-      const record = await updatePlanningRecordName(store, req.params.id, name);
+      const record = await updatePlanningRecord(store, req.params.id, patch);
       if (!record) {
         res.status(404).json({ error: 'Planejamento não encontrado.' });
         return;
       }
       res.json(record);
     } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : 'Erro ao renomear o planejamento.' });
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Erro ao atualizar o planejamento.' });
     }
   });
 

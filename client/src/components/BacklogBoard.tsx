@@ -14,13 +14,14 @@ import { reorderByDrop } from '../backlogOrdering.js';
 import { computeTotals } from '../totals.js';
 import { columnGroup, getColumn, isFixedOrderColumn, isPlannedColumn, sortByLegalDeadline, type BacklogColumn } from '../columns.js';
 import { formatPf } from '../format.js';
-import type { BacklogItem, ProductBacklogItem, SprintOption } from '../types.js';
+import type { BacklogItem, PlanningRecord, ProductBacklogItem, SprintOption } from '../types.js';
 import type { Theme } from '../App.js';
 import TopBar from './TopBar.js';
 import BacklogCard from './BacklogCard.js';
 import TeamCapacityScreen from './TeamCapacityScreen.js';
 import ProductBacklogColumn from './ProductBacklogColumn.js';
 import PlanningHistoryScreen from './PlanningHistoryScreen.js';
+import AddSprintScreen from './AddSprintScreen.js';
 
 type LoadState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'loaded' };
 
@@ -29,11 +30,11 @@ function selectedKeySet(items: BacklogItem[]): Set<string> {
 }
 
 const VIEW_PARAM = 'view';
-type BoardView = 'capacity' | 'planning-history';
+type BoardView = 'capacity' | 'planning-history' | 'add-sprint';
 
 function readViewFromUrl(): BoardView | null {
   const value = new URLSearchParams(window.location.search).get(VIEW_PARAM);
-  return value === 'capacity' || value === 'planning-history' ? value : null;
+  return value === 'capacity' || value === 'planning-history' || value === 'add-sprint' ? value : null;
 }
 
 /** Mantém a tela de Capacidade do Time (ou de Planejados) aberta na URL — assim um F5 enquanto ela
@@ -47,18 +48,21 @@ function writeViewToUrl(view: BoardView | null): void {
 
 export default function BacklogBoard({
   sprints,
-  planName,
+  plan,
   onChangeSprint,
+  onAddSprints,
   onOpenSettings,
   theme,
   onToggleTheme,
 }: {
   sprints: SprintOption[];
-  /** Nome do cadastro de planejamento que abriu este board (null se veio sem um, ex.: link antigo
-   * restaurado só pelos ids de sprint) — quando presente vira o título principal, com a(s) sprint(s)
-   * listada(s) logo abaixo pra deixar claro o que está unificado aqui. */
-  planName: string | null;
+  /** Cadastro de planejamento que abriu este board (null se veio sem um, ex.: link antigo restaurado
+   * só pelos ids de sprint) — quando presente, o nome vira o título principal (com a(s) sprint(s)
+   * logo abaixo) e libera o botão de adicionar mais uma sprint a ele. */
+  plan: PlanningRecord | null;
   onChangeSprint: () => void;
+  /** Adiciona sprint(s) ao cadastro aberto (`plan`) sem precisar criar um planejamento novo. */
+  onAddSprints: (sprints: SprintOption[]) => Promise<void>;
   onOpenSettings: () => void;
   theme: Theme;
   onToggleTheme: () => void;
@@ -82,6 +86,7 @@ export default function BacklogBoard({
   }
   const showCapacity = view === 'capacity';
   const showPlanningHistory = view === 'planning-history';
+  const showAddSprint = view === 'add-sprint';
 
   const sprintIdsKey = sprints
     .map((s) => s.id)
@@ -423,9 +428,9 @@ export default function BacklogBoard({
   const totals = useMemo(() => computeTotals(itemsForTotals, hoursPerPf), [itemsForTotals, hoursPerPf]);
   const sprintNames = sprints.map((s) => s.name);
   const showSprintTag = sprints.length > 1;
-  const title = planName ? (
+  const title = plan ? (
     <>
-      <h1 style={{ fontSize: 18, margin: 0, fontWeight: 700 }}>{planName}</h1>
+      <h1 style={{ fontSize: 18, margin: 0, fontWeight: 700 }}>{plan.name}</h1>
       <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
         {showSprintTag ? `${sprintNames.length} sprints · ` : ''}
         {sprintNames.join(' + ')}
@@ -489,6 +494,16 @@ export default function BacklogBoard({
         onOpenSettings={onOpenSettings}
         right={
           <>
+            {plan && (
+              <button
+                type="button"
+                onClick={() => setView('add-sprint')}
+                title="Unifica mais uma sprint a este planejamento, sem precisar criar um cadastro novo"
+                style={textButtonStyle}
+              >
+                ➕ Sprint
+              </button>
+            )}
             <button type="button" onClick={onChangeSprint} style={textButtonStyle}>
               Trocar sprint
             </button>
@@ -664,6 +679,10 @@ export default function BacklogBoard({
       )}
 
       {showPlanningHistory && <PlanningHistoryScreen onClose={() => setView(null)} />}
+
+      {showAddSprint && plan && (
+        <AddSprintScreen currentSprintIds={sprints.map((s) => s.id)} onClose={() => setView(null)} onAdd={onAddSprints} />
+      )}
     </div>
   );
 }

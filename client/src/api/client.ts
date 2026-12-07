@@ -67,6 +67,16 @@ export function renamePlanningRecord(id: string, name: string): Promise<Planning
   });
 }
 
+/** Substitui a lista de sprints de um cadastro já salvo — usado pra adicionar mais uma sprint a um
+ * planejamento existente sem precisar criar um cadastro novo (`ids` deve vir com as sprints
+ * atuais + as novas, já sem duplicar). */
+export function updatePlanningRecordSprintIds(id: string, sprintIds: string[]): Promise<PlanningRecord> {
+  return request<PlanningRecord>(`/planning-records/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ sprintIds }),
+  });
+}
+
 /** `sprintIds` com mais de um id unifica várias sprints num backlog só. */
 export function getBacklog(sprintIds: string[]): Promise<BacklogResponse> {
   const params = new URLSearchParams();
