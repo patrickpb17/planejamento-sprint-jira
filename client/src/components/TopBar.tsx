@@ -7,7 +7,9 @@ export default function TopBar({
   onOpenSettings,
   right,
 }: {
-  title: string;
+  /** Uma string vira o `<h1>` padrão; um nó (ex.: nome do cadastro + sprints abaixo) é renderizado
+   * como veio, sem envolver em `<h1>` de novo. */
+  title: React.ReactNode;
   theme: Theme;
   onToggleTheme: () => void;
   onOpenSettings: () => void;
@@ -24,7 +26,9 @@ export default function TopBar({
         gap: 16,
       }}
     >
-      <h1 style={{ fontSize: 18, margin: 0, fontWeight: 700 }}>{title}</h1>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+        {typeof title === 'string' ? <h1 style={{ fontSize: 18, margin: 0, fontWeight: 700 }}>{title}</h1> : title}
+      </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         {right}
         <button type="button" onClick={onToggleTheme} style={iconButtonStyle} title="Alternar tema">

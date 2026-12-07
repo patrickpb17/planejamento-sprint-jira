@@ -47,12 +47,17 @@ function writeViewToUrl(view: BoardView | null): void {
 
 export default function BacklogBoard({
   sprints,
+  planName,
   onChangeSprint,
   onOpenSettings,
   theme,
   onToggleTheme,
 }: {
   sprints: SprintOption[];
+  /** Nome do cadastro de planejamento que abriu este board (null se veio sem um, ex.: link antigo
+   * restaurado só pelos ids de sprint) — quando presente vira o título principal, com a(s) sprint(s)
+   * listada(s) logo abaixo pra deixar claro o que está unificado aqui. */
+  planName: string | null;
   onChangeSprint: () => void;
   onOpenSettings: () => void;
   theme: Theme;
@@ -416,8 +421,19 @@ export default function BacklogBoard({
     [items, pendingKeys],
   );
   const totals = useMemo(() => computeTotals(itemsForTotals, hoursPerPf), [itemsForTotals, hoursPerPf]);
-  const title = sprints.map((s) => s.name).join(' + ');
+  const sprintNames = sprints.map((s) => s.name);
   const showSprintTag = sprints.length > 1;
+  const title = planName ? (
+    <>
+      <h1 style={{ fontSize: 18, margin: 0, fontWeight: 700 }}>{planName}</h1>
+      <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+        {showSprintTag ? `${sprintNames.length} sprints · ` : ''}
+        {sprintNames.join(' + ')}
+      </span>
+    </>
+  ) : (
+    sprintNames.join(' + ')
+  );
 
   // Quantas marcações (checkbox) ainda não foram aplicadas — só essas é que o botão "Confirmar
   // seleção em massa" afeta; mover ou remover um card pelos botões próprios já salva na hora, sem

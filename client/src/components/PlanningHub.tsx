@@ -23,7 +23,7 @@ export default function PlanningHub({
   theme,
   onToggleTheme,
 }: {
-  onPick: (sprints: SprintOption[]) => void;
+  onPick: (sprints: SprintOption[], record: PlanningRecord) => void;
   onOpenSettings: () => void;
   onOpenHistory: () => void;
   theme: Theme;
@@ -59,7 +59,7 @@ export default function PlanningHub({
       );
       return;
     }
-    onPick(matched);
+    onPick(matched, record);
   }
 
   function startEditing(record: PlanningRecord) {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getSprints, createPlanningRecord, ApiError } from '../api/client.js';
-import type { SprintOption } from '../types.js';
+import type { PlanningRecord, SprintOption } from '../types.js';
 import type { Theme } from '../App.js';
 import TopBar from './TopBar.js';
 
@@ -23,7 +23,7 @@ export default function SprintPicker({
   theme,
   onToggleTheme,
 }: {
-  onPick: (sprints: SprintOption[]) => void;
+  onPick: (sprints: SprintOption[], record: PlanningRecord) => void;
   /** Quando informado, mostra um "← Voltar" (usado quando esta tela abre por cima da lista de
    * planejamentos salvos, em vez de ser a única tela de entrada). */
   onBack?: () => void;
@@ -76,8 +76,8 @@ export default function SprintPicker({
     setSaving(true);
     setSaveError(null);
     try {
-      await createPlanningRecord({ name: trimmedName, date, sprintIds: chosen.map((s) => s.id) });
-      onPick(chosen);
+      const created = await createPlanningRecord({ name: trimmedName, date, sprintIds: chosen.map((s) => s.id) });
+      onPick(chosen, created);
     } catch (err) {
       setSaveError(err instanceof ApiError ? err.message : 'Erro ao salvar o planejamento.');
       setSaving(false);

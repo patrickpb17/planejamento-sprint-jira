@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { getConfig, getSprints } from './api/client.js';
-import type { SprintOption } from './types.js';
+import { getConfig, getSprints, getPlanningRecords } from './api/client.js';
+import type { PlanningRecord, SprintOption } from './types.js';
 import SettingsScreen from './components/SettingsScreen.js';
 import PlanningHub from './components/PlanningHub.js';
 import BacklogBoard from './components/BacklogBoard.js';
@@ -16,6 +16,7 @@ export type Theme = 'light' | 'dark';
 
 const THEME_STORAGE_KEY = 'theme';
 const SPRINT_ID_PARAM = 'sprint';
+const PLAN_ID_PARAM = 'plan';
 
 function getInitialTheme(): Theme {
   const stored = localStorage.getItem(THEME_STORAGE_KEY);
@@ -28,12 +29,19 @@ function readSprintIdsFromUrl(): string[] {
   return raw ? raw.split(',').filter(Boolean) : [];
 }
 
-/** Mantém a sprint escolhida na URL — assim um F5 (ou um link compartilhado) volta direto pro
- * mesmo backlog, em vez de cair sempre na tela de escolher sprint de novo. */
-function writeSprintIdsToUrl(ids: string[]): void {
+function readPlanIdFromUrl(): string | null {
+  return new URLSearchParams(window.location.search).get(PLAN_ID_PARAM);
+}
+
+/** Mantém a sprint (e o cadastro de planejamento, se veio de um) escolhidos na URL — assim um F5
+ * (ou um link compartilhado) volta direto pro mesmo backlog, em vez de cair sempre na tela de
+ * escolher sprint de novo. */
+function writeSelectionToUrl(ids: string[], planId: string | null): void {
   const url = new URL(window.location.href);
   if (ids.length > 0) url.searchParams.set(SPRINT_ID_PARAM, ids.join(','));
   else url.searchParams.delete(SPRINT_ID_PARAM);
+  if (planId) url.searchParams.set(PLAN_ID_PARAM, planId);
+  else url.searchParams.delete(PLAN_ID_PARAM);
   window.history.replaceState(null, '', url);
 }
 
@@ -42,6 +50,7 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [showPlanningHistory, setShowPlanningHistory] = useState(false);
   const [selectedSprints, setSelectedSprints] = useState<SprintOption[] | null>(null);
+  const [activePlanName, setActivePlanName] = useState<string | null>(null);
   const [theme, setTheme] = useState<Theme>(getInitialTheme);
   // Começa "true" só quando a URL já traz uma sprint salva — evita piscar a tela de escolher
   // sprint por um instante antes da restauração terminar.
@@ -70,11 +79,17 @@ export default function App() {
       setRestoringFromUrl(false);
       return;
     }
-    getSprints()
-      .then((res) => {
-        const matched = res.sprints.filter((s) => ids.includes(s.id));
-        if (matched.length > 0) setSelectedSprints(matched);
-        else writeSprintIdsToUrl([]); // ids na URL não existem mais (ex.: sprint fechou)
+    const planId = readPlanIdFromUrl();
+    Promise.all([getSprints(), planId ? getPlanningRecords().catch(() => ({ items: [] as PlanningRecord[] })) : null])
+      .then(([sprintsRes, recordsRes]) => {
+        const matched = sprintsRes.sprints.filter((s) => ids.includes(s.id));
+        if (matched.length > 0) {
+          setSelectedSprints(matched);
+          const record = recordsRes?.items.find((r) => r.id === planId);
+          if (record) setActivePlanName(record.name);
+        } else {
+          writeSelectionToUrl([], null); // ids na URL não existem mais (ex.: sprint fechou)
+        }
       })
       .catch(() => {
         /* falha ao restaurar — cai na tela normal de escolher sprint */
@@ -87,14 +102,16 @@ export default function App() {
     setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
   }
 
-  function pickSprints(sprints: SprintOption[]) {
+  function pickSprints(sprints: SprintOption[], record: PlanningRecord) {
     setSelectedSprints(sprints);
-    writeSprintIdsToUrl(sprints.map((s) => s.id));
+    setActivePlanName(record.name);
+    writeSelectionToUrl(sprints.map((s) => s.id), record.id);
   }
 
   function clearSprints() {
     setSelectedSprints(null);
-    writeSprintIdsToUrl([]);
+    setActivePlanName(null);
+    writeSelectionToUrl([], null);
     const url = new URL(window.location.href);
     url.searchParams.delete('view');
     window.history.replaceState(null, '', url);
@@ -143,6 +160,7 @@ export default function App() {
   return (
     <BacklogBoard
       sprints={selectedSprints}
+      planName={activePlanName}
       onChangeSprint={clearSprints}
       onOpenSettings={() => setShowSettings(true)}
       theme={theme}
