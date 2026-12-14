@@ -494,6 +494,9 @@ export default function BacklogBoard({
         onOpenSettings={onOpenSettings}
         right={
           <>
+            <button type="button" onClick={onChangeSprint} style={textButtonStyle}>
+              Trocar planejamento
+            </button>
             {plan && (
               <button
                 type="button"
@@ -504,9 +507,6 @@ export default function BacklogBoard({
                 ➕ Sprint
               </button>
             )}
-            <button type="button" onClick={onChangeSprint} style={textButtonStyle}>
-              Trocar sprint
-            </button>
             <button type="button" onClick={load} style={textButtonStyle}>
               Atualizar
             </button>
