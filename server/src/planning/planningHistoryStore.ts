@@ -22,6 +22,12 @@ export interface PlanningHistoryEntry {
   storyPoints: number | null;
   group: BacklogGroup;
   confirmedAt: string;
+  /** Cadastro de planejamento de onde isso foi confirmado — ausente em entradas de antes dessa
+   * ligação existir, que continuam aparecendo soltas por sprint. */
+  planId?: string;
+  /** Retrato do nome do cadastro no momento da confirmação — sobrevive a ele ser renomeado ou
+   * apagado depois. */
+  planName?: string;
 }
 
 export type PlanningHistory = Record<string, PlanningHistoryEntry>;
@@ -76,6 +82,8 @@ export function syncPlanningHistory(
         group: entry.group,
         scopeId,
         confirmedAt,
+        planId: entry.planId,
+        planName: entry.planName,
       };
     }
     return next;

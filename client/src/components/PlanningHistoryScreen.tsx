@@ -16,11 +16,23 @@ function entryId(entry: Pick<PlanningHistoryEntry, 'scopeId' | 'key'>): string {
   return `${entry.scopeId}::${entry.key}`;
 }
 
-interface SprintGroup {
+interface SprintSubGroup {
   groupKey: string;
   sprintNames: string;
   sprintStartDate: string;
   entries: PlanningHistoryEntry[];
+}
+
+/** Uma linha de topo na lista: ou um cadastro de planejamento (com as sprints que ele unifica
+ * aninhadas dentro), ou — pra entradas de antes dessa ligação existir — uma sprint solta, exibida
+ * exatamente como antes. */
+interface TopGroup {
+  groupKey: string;
+  kind: 'plan' | 'legacy';
+  title: string;
+  /** Mais recente entre as sub-sprints, só pra ordenar a lista. */
+  sortDate: string;
+  subGroups: SprintSubGroup[];
 }
 
 /**
@@ -59,24 +71,68 @@ export default function PlanningHistoryScreen({ onClose }: { onClose: () => void
     const term = search.trim().toLowerCase();
     if (!term) return sorted;
     return sorted.filter(
-      (e) => e.key.toLowerCase().includes(term) || e.summary.toLowerCase().includes(term) || e.sprintNames.toLowerCase().includes(term),
+      (e) =>
+        e.key.toLowerCase().includes(term) ||
+        e.summary.toLowerCase().includes(term) ||
+        e.sprintNames.toLowerCase().includes(term) ||
+        (e.planName ?? '').toLowerCase().includes(term),
     );
   }, [sorted, search]);
 
-  // Agrupado por sprint (nome + data) — a ordem de `filtered` já é por sprint mais recente primeiro,
-  // então cada grupo sai junto, sem precisar reordenar de novo aqui.
+  // Agrupa primeiro por cadastro de planejamento (plan.id), com cada sprint que ele unifica aninhada
+  // dentro — entradas sem planId (de antes dessa ligação existir) continuam soltas por sprint, como
+  // sempre foram. A ordem de `filtered` já é por data mais recente primeiro, então cada (sub)grupo
+  // sai junto, sem precisar reordenar de novo aqui.
   const groups = useMemo(() => {
-    const map = new Map<string, SprintGroup>();
+    const planSubGroups = new Map<string, Map<string, SprintSubGroup>>();
+    const planLatestName = new Map<string, { name: string; confirmedAt: string }>();
+    const legacySubGroups = new Map<string, SprintSubGroup>();
+
     for (const entry of filtered) {
-      const groupKey = `${entry.sprintStartDate}::${entry.sprintNames}`;
-      let group = map.get(groupKey);
-      if (!group) {
-        group = { groupKey, sprintNames: entry.sprintNames, sprintStartDate: entry.sprintStartDate, entries: [] };
-        map.set(groupKey, group);
+      const subKey = `${entry.sprintStartDate}::${entry.sprintNames}`;
+      if (entry.planId) {
+        let subMap = planSubGroups.get(entry.planId);
+        if (!subMap) {
+          subMap = new Map();
+          planSubGroups.set(entry.planId, subMap);
+        }
+        let sub = subMap.get(subKey);
+        if (!sub) {
+          sub = { groupKey: `${entry.planId}::${subKey}`, sprintNames: entry.sprintNames, sprintStartDate: entry.sprintStartDate, entries: [] };
+          subMap.set(subKey, sub);
+        }
+        sub.entries.push(entry);
+
+        const best = planLatestName.get(entry.planId);
+        if ((!best || entry.confirmedAt > best.confirmedAt) && entry.planName) {
+          planLatestName.set(entry.planId, { name: entry.planName, confirmedAt: entry.confirmedAt });
+        }
+      } else {
+        let sub = legacySubGroups.get(subKey);
+        if (!sub) {
+          sub = { groupKey: `legacy::${subKey}`, sprintNames: entry.sprintNames, sprintStartDate: entry.sprintStartDate, entries: [] };
+          legacySubGroups.set(subKey, sub);
+        }
+        sub.entries.push(entry);
       }
-      group.entries.push(entry);
     }
-    return [...map.values()];
+
+    const top: TopGroup[] = [];
+    for (const [planId, subMap] of planSubGroups) {
+      const subGroups = [...subMap.values()].sort((a, b) => b.sprintStartDate.localeCompare(a.sprintStartDate));
+      const sortDate = subGroups.reduce((max, s) => (s.sprintStartDate > max ? s.sprintStartDate : max), '');
+      top.push({
+        groupKey: planId,
+        kind: 'plan',
+        title: planLatestName.get(planId)?.name ?? '(planejamento sem nome)',
+        sortDate,
+        subGroups,
+      });
+    }
+    for (const sub of legacySubGroups.values()) {
+      top.push({ groupKey: sub.groupKey, kind: 'legacy', title: sub.sprintNames, sortDate: sub.sprintStartDate, subGroups: [sub] });
+    }
+    return top.sort((a, b) => b.sortDate.localeCompare(a.sortDate));
   }, [filtered]);
 
   const searching = search.trim() !== '';
@@ -104,9 +160,9 @@ export default function PlanningHistoryScreen({ onClose }: { onClose: () => void
     }
   }
 
-  function handleRemoveGroup(group: SprintGroup) {
-    if (!window.confirm(`Remover as ${group.entries.length} stories de "${group.sprintNames}" do histórico de planejados?`)) return;
-    void handleRemove(group.entries.map(entryId));
+  function handleRemoveEntries(entriesToRemove: PlanningHistoryEntry[], label: string) {
+    if (!window.confirm(`Remover as ${entriesToRemove.length} stories de "${label}" do histórico de planejados?`)) return;
+    void handleRemove(entriesToRemove.map(entryId));
   }
 
   function handleClearAll() {
@@ -164,11 +220,12 @@ export default function PlanningHistoryScreen({ onClose }: { onClose: () => void
             </p>
           )}
 
-          {groups.map((group) => {
-            const isOpen = searching || expanded.has(group.groupKey);
-            const totalPf = group.entries.reduce((sum, e) => sum + (e.storyPoints ?? 0), 0);
+          {groups.map((topGroup) => {
+            const isOpen = searching || expanded.has(topGroup.groupKey);
+            const allEntries = topGroup.subGroups.flatMap((s) => s.entries);
+            const totalPf = allEntries.reduce((sum, e) => sum + (e.storyPoints ?? 0), 0);
             return (
-              <div key={group.groupKey} style={{ border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
+              <div key={topGroup.groupKey} style={{ border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
                 <div
                   style={{
                     display: 'flex',
@@ -178,56 +235,93 @@ export default function PlanningHistoryScreen({ onClose }: { onClose: () => void
                     background: 'var(--surface-1)',
                     cursor: searching ? 'default' : 'pointer',
                   }}
-                  onClick={searching ? undefined : () => toggleExpanded(group.groupKey)}
+                  onClick={searching ? undefined : () => toggleExpanded(topGroup.groupKey)}
                 >
                   <span style={{ fontSize: 12, color: 'var(--text-muted)', width: 14, textAlign: 'center' }}>{isOpen ? '▾' : '▸'}</span>
-                  <span style={{ fontWeight: 700, fontSize: 13.5 }} title={formatDateBr(group.sprintStartDate) ?? group.sprintStartDate}>
-                    {group.sprintNames}
+                  {topGroup.kind === 'plan' && <span title="Cadastro de planejamento">🗂️</span>}
+                  <span style={{ fontWeight: 700, fontSize: 13.5 }} title={formatDateBr(topGroup.sortDate) ?? topGroup.sortDate}>
+                    {topGroup.title}
                   </span>
                   <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                    {group.entries.length} {group.entries.length === 1 ? 'story' : 'stories'} · {formatPf(totalPf)} PF
+                    {topGroup.kind === 'plan' && `${topGroup.subGroups.length} ${topGroup.subGroups.length === 1 ? 'sprint' : 'sprints'} · `}
+                    {allEntries.length} {allEntries.length === 1 ? 'story' : 'stories'} · {formatPf(totalPf)} PF
                   </span>
                   <span style={{ flex: 1 }} />
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleRemoveGroup(group);
+                      handleRemoveEntries(allEntries, topGroup.title);
                     }}
                     disabled={busy}
-                    title="Remove todas as stories desta sprint do histórico de planejados"
+                    title={topGroup.kind === 'plan' ? 'Remove todas as stories deste planejamento do histórico de planejados' : 'Remove todas as stories desta sprint do histórico de planejados'}
                     style={dangerButtonStyle(!busy)}
                   >
-                    🗑️ Remover sprint
+                    {topGroup.kind === 'plan' ? '🗑️ Remover planejamento' : '🗑️ Remover sprint'}
                   </button>
                 </div>
 
-                {isOpen && (
-                  <table style={{ borderCollapse: 'collapse', fontSize: 12.5, width: '100%' }}>
-                    <thead>
-                      <tr>
-                        <th style={headerCellStyle}>Story</th>
-                        <th style={headerCellStyle}>Status</th>
-                        <th style={headerCellStyle}>PF</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {group.entries.map((entry) => (
-                        <tr key={entryId(entry)}>
-                          <td style={{ ...cellStyle, maxWidth: 460 }}>
-                            <span style={{ fontWeight: 700 }}>{entry.key}</span> — {entry.summary}
-                          </td>
-                          <td style={{ ...cellStyle, color: STATUS_CATEGORY_COLOR[entry.statusCategory] ?? 'var(--text-muted)' }}>
-                            {entry.status}
-                          </td>
-                          <td style={cellStyle} className="tabular-nums">
-                            {entry.storyPoints !== null ? formatPf(entry.storyPoints) : '—'}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
+                {isOpen &&
+                  topGroup.subGroups.map((sub) => {
+                    const subTotalPf = sub.entries.reduce((sum, e) => sum + (e.storyPoints ?? 0), 0);
+                    return (
+                      <div key={sub.groupKey}>
+                        {topGroup.kind === 'plan' && (
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 10,
+                              padding: '7px 14px 7px 32px',
+                              background: 'var(--surface-2)',
+                              borderTop: '1px solid var(--border)',
+                            }}
+                          >
+                            <span style={{ fontWeight: 600, fontSize: 12.5 }} title={formatDateBr(sub.sprintStartDate) ?? sub.sprintStartDate}>
+                              {sub.sprintNames}
+                            </span>
+                            <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                              {sub.entries.length} {sub.entries.length === 1 ? 'story' : 'stories'} · {formatPf(subTotalPf)} PF
+                            </span>
+                            <span style={{ flex: 1 }} />
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveEntries(sub.entries, sub.sprintNames)}
+                              disabled={busy}
+                              title="Remove todas as stories desta sprint do histórico de planejados"
+                              style={dangerButtonStyle(!busy)}
+                            >
+                              🗑️ Remover sprint
+                            </button>
+                          </div>
+                        )}
+                        <table style={{ borderCollapse: 'collapse', fontSize: 12.5, width: '100%' }}>
+                          <thead>
+                            <tr>
+                              <th style={headerCellStyle}>Story</th>
+                              <th style={headerCellStyle}>Status</th>
+                              <th style={headerCellStyle}>PF</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {sub.entries.map((entry) => (
+                              <tr key={entryId(entry)}>
+                                <td style={{ ...cellStyle, maxWidth: 460 }}>
+                                  <span style={{ fontWeight: 700 }}>{entry.key}</span> — {entry.summary}
+                                </td>
+                                <td style={{ ...cellStyle, color: STATUS_CATEGORY_COLOR[entry.statusCategory] ?? 'var(--text-muted)' }}>
+                                  {entry.status}
+                                </td>
+                                <td style={cellStyle} className="tabular-nums">
+                                  {entry.storyPoints !== null ? formatPf(entry.storyPoints) : '—'}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    );
+                  })}
               </div>
             );
           })}

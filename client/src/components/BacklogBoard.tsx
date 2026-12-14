@@ -114,30 +114,64 @@ export default function BacklogBoard({
       .catch((err) => setState({ status: 'error', message: err instanceof ApiError ? err.message : 'Erro ao buscar o backlog.' }));
   }
 
-  /** Nome(s)/data das sprints deste escopo, pro histórico de planejamento — a mesma sprint vale pra
-   * qualquer story confirmada/arrastada enquanto esta tela estiver aberta. */
-  function sprintContext(): { sprintNames: string; sprintStartDate: string } {
+  /** Nome/data da sprint combinada deste escopo (todas juntas) — só pra quando um item não tem uma
+   * sprint própria no Jira pra atribuir (ex.: ainda só neste plano, nunca atribuído lá). */
+  function sprintContext(): { sprintNames: string; sprintStartDate: string; planId: string | undefined; planName: string | undefined } {
     const sprintNames = sprints.map((s) => s.name).join(' + ');
     const validDates = sprints.map((s) => s.startDate).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
-    return { sprintNames, sprintStartDate: validDates.length > 0 ? validDates.sort().at(-1)! : '' };
+    return {
+      sprintNames,
+      sprintStartDate: validDates.length > 0 ? validDates.sort().at(-1)! : '',
+      planId: plan?.id,
+      planName: plan?.name,
+    };
+  }
+
+  /** Nome/data da sprint de verdade de uma story específica, mais o cadastro de planejamento que
+   * abriu este board (se veio de um) — pro histórico de planejamento conseguir distinguir, dentro de
+   * um plano que unifica mais de uma sprint, qual story veio de qual. Cai no nome combinado de todas
+   * as sprints deste escopo (`sprintContext`) só quando a story não tem uma sprint própria conhecida
+   * (ex.: trazida do Backlog do Produto sem virar sprint de verdade no Jira). */
+  function sprintContextFor(
+    sprintId: string,
+    sprintName: string,
+  ): { sprintNames: string; sprintStartDate: string; planId: string | undefined; planName: string | undefined } {
+    if (!sprintId || !sprintName) return sprintContext();
+    const matched = sprints.find((s) => s.id === sprintId);
+    return {
+      sprintNames: sprintName,
+      sprintStartDate: matched && /^\d{4}-\d{2}-\d{2}$/.test(matched.startDate) ? matched.startDate : '',
+      planId: plan?.id,
+      planName: plan?.name,
+    };
   }
 
   /** Atualiza o histórico de planejamento pra uma única story — usado tanto no arraste direto entre
    * colunas quanto ao trazer algo do backlog do produto (o Confirmar faz isso em lote, à parte). */
   function syncHistoryForOne(
     scopeId: string,
-    item: { key: string; summary: string; status: string; statusCategory: string; storyPoints: number | null; group: 'legislacao' | 'melhoria' },
+    item: {
+      key: string;
+      summary: string;
+      status: string;
+      statusCategory: string;
+      storyPoints: number | null;
+      group: 'legislacao' | 'melhoria';
+      sprintId: string;
+      sprintName: string;
+    },
     selected: boolean,
   ) {
     if (selected) {
       // Só os campos que o histórico de verdade usa — passar o `BacklogItem` inteiro aqui (que tem
-      // bem mais campos que o exigido por este parâmetro) vazava url/sprintId/selected/etc. pro
-      // histórico salvo, já que o spread copia tudo que o objeto realmente tem, não só o que o tipo
-      // declarado exige.
-      const { key, summary, status, statusCategory, storyPoints, group } = item;
-      syncPlanningHistory(scopeId, [{ key, summary, status, statusCategory, storyPoints, group, ...sprintContext() }], []).catch(() => {
-        /* falha ao sincronizar o histórico não impede a seleção em si */
-      });
+      // bem mais campos que o exigido por este parâmetro) vazava url/selected/etc. pro histórico
+      // salvo, já que o spread copia tudo que o objeto realmente tem, não só o que o tipo exige.
+      const { key, summary, status, statusCategory, storyPoints, group, sprintId, sprintName } = item;
+      syncPlanningHistory(scopeId, [{ key, summary, status, statusCategory, storyPoints, group, ...sprintContextFor(sprintId, sprintName) }], []).catch(
+        () => {
+          /* falha ao sincronizar o histórico não impede a seleção em si */
+        },
+      );
     } else {
       syncPlanningHistory(scopeId, [], [item.key]).catch(() => {
         /* falha ao sincronizar o histórico não impede a seleção em si */
@@ -320,9 +354,20 @@ export default function BacklogBoard({
       });
 
     if (selected && (!existing || !existing.selected)) {
+      const sprintId = existing?.sprintId ?? targetJiraSprintId ?? '';
+      const sprintName = existing?.sprintName || sprints.find((s) => s.id === sprintId)?.name || '';
       syncHistoryForOne(
         scopeId,
-        { key: item.key, summary: item.summary, status: existing?.status ?? '', statusCategory: existing?.statusCategory ?? '', storyPoints: item.storyPoints, group },
+        {
+          key: item.key,
+          summary: item.summary,
+          status: existing?.status ?? '',
+          statusCategory: existing?.statusCategory ?? '',
+          storyPoints: item.storyPoints,
+          group,
+          sprintId,
+          sprintName,
+        },
         true,
       );
     }
@@ -377,21 +422,25 @@ export default function BacklogBoard({
     // Guarda (ou tira) do histórico de planejamento as stories que entraram/saíram do plano —
     // é o único jeito de ainda enxergar o que foi planejado depois que a sprint fechar no Jira.
     const itemByKey = new Map(items.map((i) => [i.key, i]));
-    const { sprintNames, sprintStartDate } = sprintContext();
     const upsert = changedKeys
       .filter((key) => pendingKeys.has(key))
       .map((key) => itemByKey.get(key))
       .filter((item): item is NonNullable<typeof item> => item !== undefined)
-      .map((item) => ({
-        key: item.key,
-        sprintNames,
-        sprintStartDate,
-        summary: item.summary,
-        status: item.status,
-        statusCategory: item.statusCategory,
-        storyPoints: item.storyPoints,
-        group: item.group,
-      }));
+      .map((item) => {
+        const { sprintNames, sprintStartDate, planId, planName } = sprintContextFor(item.sprintId, item.sprintName);
+        return {
+          key: item.key,
+          sprintNames,
+          sprintStartDate,
+          planId,
+          planName,
+          summary: item.summary,
+          status: item.status,
+          statusCategory: item.statusCategory,
+          storyPoints: item.storyPoints,
+          group: item.group,
+        };
+      });
     const remove = changedKeys.filter((key) => !pendingKeys.has(key));
     if (upsert.length > 0 || remove.length > 0) {
       syncPlanningHistory(scopeId, upsert, remove).catch(() => {

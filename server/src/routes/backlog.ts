@@ -32,7 +32,9 @@ function isValidHistoryEntry(value: unknown): value is Omit<PlanningHistoryEntry
     typeof v.status === 'string' &&
     typeof v.statusCategory === 'string' &&
     (v.storyPoints === null || typeof v.storyPoints === 'number') &&
-    (v.group === 'legislacao' || v.group === 'melhoria')
+    (v.group === 'legislacao' || v.group === 'melhoria') &&
+    (v.planId === undefined || typeof v.planId === 'string') &&
+    (v.planName === undefined || typeof v.planName === 'string')
   );
 }
 
@@ -49,12 +51,19 @@ async function syncPlanningHistoryWithSelection(
   const storyByKey = new Map(stories.map((s) => [s.key, s]));
   const fallbackStory = stories.find((s) => s.sprintStartDate);
 
+  const existingForScope = Object.values(await readPlanningHistory(store)).filter((e) => e.scopeId === scopeId);
+  const existingByKey = new Map(existingForScope.map((e) => [e.key, e]));
+
   const upsert = items
     .filter((item) => item.selected)
     .map((item) => {
       const story = storyByKey.get(item.key);
       const sprintNames = story?.sprintName || fallbackStory?.sprintName || '';
       const sprintStartDate = story?.sprintStartDate || fallbackStory?.sprintStartDate || '';
+      // Essa reconciliação roda a cada consulta ao backlog e não sabe de qual cadastro de
+      // planejamento isso veio — preserva o que já estava gravado por uma confirmação explícita
+      // (ver `syncPlanningHistory` no cliente), em vez de apagar com um upsert "sem plano".
+      const existing = existingByKey.get(item.key);
       return {
         key: item.key,
         sprintNames,
@@ -64,14 +73,13 @@ async function syncPlanningHistoryWithSelection(
         statusCategory: item.statusCategory,
         storyPoints: item.storyPoints,
         group: item.group,
+        planId: existing?.planId,
+        planName: existing?.planName,
       };
     });
 
   const selectedKeys = new Set(upsert.map((e) => e.key));
-  const existingKeysForScope = Object.values(await readPlanningHistory(store))
-    .filter((e) => e.scopeId === scopeId)
-    .map((e) => e.key);
-  const remove = existingKeysForScope.filter((key) => !selectedKeys.has(key));
+  const remove = existingForScope.map((e) => e.key).filter((key) => !selectedKeys.has(key));
 
   if (upsert.length > 0 || remove.length > 0) {
     await syncPlanningHistory(store, scopeId, upsert, remove);
