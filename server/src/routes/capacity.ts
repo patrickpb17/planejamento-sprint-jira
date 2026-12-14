@@ -192,10 +192,15 @@ export function capacityRouter(store: JsonFileStore): Router {
       res.status(400).json({ error: 'Informe "startDate" e "endDate" (AAAA-MM-DD), com a data fim igual ou depois da data início.' });
       return;
     }
+    // Opcionais — quem está calculando sabe o nome das sprints e o planejamento aberto, o servidor
+    // não (só tem o `scopeId`, ids crus). Sem eles, a entrada fica só com o `scopeId` pra exibição.
+    const sprintNames = typeof req.body?.sprintNames === 'string' ? req.body.sprintNames : undefined;
+    const planId = typeof req.body?.planId === 'string' ? req.body.planId : undefined;
+    const planName = typeof req.body?.planName === 'string' ? req.body.planName : undefined;
 
     try {
       const { workingDays: _workingDays, ...snapshot } = await computeCapacityForScope(store, scopeId, startDate, endDate);
-      const entry = await appendCapacityHistoryEntry(store, { scopeId, startDate, endDate, ...snapshot });
+      const entry = await appendCapacityHistoryEntry(store, { scopeId, startDate, endDate, ...snapshot, sprintNames, planId, planName });
       res.json(entry);
     } catch (err) {
       res.status(502).json({ error: err instanceof Error ? err.message : 'Erro ao salvar o planejamento de capacidade.' });

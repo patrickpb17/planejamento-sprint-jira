@@ -155,10 +155,15 @@ export function getAllCapacityHistory(): Promise<CapacityHistoryEntry[]> {
   return request<CapacityHistoryEntry[]>('/team-capacity/history');
 }
 
-export function saveCapacityHistoryEntry(scopeId: string, startDate: string, endDate: string): Promise<CapacityHistoryEntry> {
+export function saveCapacityHistoryEntry(
+  scopeId: string,
+  startDate: string,
+  endDate: string,
+  context?: { sprintNames?: string; planId?: string; planName?: string },
+): Promise<CapacityHistoryEntry> {
   return request<CapacityHistoryEntry>(`/team-capacity/${encodeURIComponent(scopeId)}/history`, {
     method: 'POST',
-    body: JSON.stringify({ startDate, endDate }),
+    body: JSON.stringify({ startDate, endDate, ...context }),
   });
 }
 

@@ -161,7 +161,13 @@ export default function CapacityHistoryEditScreen({
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 24px', borderBottom: '1px solid var(--border)' }}>
-        <h1 style={{ fontSize: 18, margin: 0 }}>✏️ Editar planejamento salvo</h1>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+          <h1 style={{ fontSize: 18, margin: 0 }}>✏️ Editar planejamento salvo</h1>
+          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+            {entry.planName ? `${entry.planName} · ` : ''}
+            {entry.sprintNames ?? entry.scopeId}
+          </span>
+        </div>
         <button type="button" onClick={onClose} style={textButtonStyle}>
           Fechar
         </button>

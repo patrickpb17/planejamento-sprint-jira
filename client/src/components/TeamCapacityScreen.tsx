@@ -13,7 +13,7 @@ import {
 } from '../api/client.js';
 import { computeTeamCapacityTotals } from '../teamCapacity.js';
 import { formatPf, formatDateBr } from '../format.js';
-import type { CapacityConfig, CapacityHistoryEntry, CapacityMember, SprintOption, TeamCapacityResponse } from '../types.js';
+import type { CapacityConfig, CapacityHistoryEntry, CapacityMember, PlanningRecord, SprintOption, TeamCapacityResponse } from '../types.js';
 import CapacityHistoryEditScreen from './CapacityHistoryEditScreen.js';
 
 type LoadState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'loaded' };
@@ -49,6 +49,7 @@ function defaultEndDate(sprints: SprintOption[], startDateIso: string): string {
 export default function TeamCapacityScreen({
   scopeId,
   sprints,
+  plan,
   onClose,
   onApplyPlannedPoints,
 }: {
@@ -57,6 +58,10 @@ export default function TeamCapacityScreen({
    * nova, que não faz sentido sem uma sprint de verdade pra aplicar. */
   scopeId: string | null;
   sprints: SprintOption[];
+  /** Cadastro de planejamento de onde este cálculo foi aberto (null se veio sem um) — só pra
+   * mostrar no topo da tela e gravar junto de "Salvar planejamento", pra depois saber de qual
+   * planejamento+sprint(s) veio cada entrada do histórico. */
+  plan?: PlanningRecord | null;
   onClose: () => void;
   onApplyPlannedPoints?: (points: number) => void;
 }) {
@@ -215,7 +220,11 @@ export default function TeamCapacityScreen({
     setSaveError(null);
     setSavedPlan(false);
     try {
-      const entry = await saveCapacityHistoryEntry(scopeId, startDate, endDate);
+      const entry = await saveCapacityHistoryEntry(scopeId, startDate, endDate, {
+        sprintNames: sprints.map((s) => s.name).join(' + '),
+        planId: plan?.id,
+        planName: plan?.name,
+      });
       setHistory((current) => [entry, ...current]);
       setSavedPlan(true);
     } catch (err) {
@@ -248,7 +257,15 @@ export default function TeamCapacityScreen({
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 24px', borderBottom: '1px solid var(--border)' }}>
-        <h1 style={{ fontSize: 18, margin: 0 }}>👥 Capacidade do Time</h1>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+          <h1 style={{ fontSize: 18, margin: 0 }}>👥 Capacidade do Time</h1>
+          {hasScope && (
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              {plan ? `${plan.name} · ` : ''}
+              {sprints.map((s) => s.name).join(' + ')}
+            </span>
+          )}
+        </div>
         <button type="button" onClick={onClose} style={textButtonStyle}>
           Fechar
         </button>
@@ -432,8 +449,11 @@ function CapacityHistorySection({
                   <tr key={entry.id}>
                     <td style={dayCellStyle}>{new Date(entry.savedAt).toLocaleString('pt-BR')}</td>
                     {showAll && (
-                      <td style={{ ...dayCellStyle, textAlign: 'left' }} title="Identificador interno da sprint (ou conjunto de sprints)">
-                        {entry.scopeId}
+                      <td
+                        style={{ ...dayCellStyle, textAlign: 'left' }}
+                        title={entry.planName ? `Planejamento: ${entry.planName}` : undefined}
+                      >
+                        {entry.sprintNames ?? entry.scopeId}
                       </td>
                     )}
                     <td style={dayCellStyle}>

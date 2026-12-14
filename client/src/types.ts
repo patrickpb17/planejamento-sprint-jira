@@ -150,4 +150,11 @@ export interface CapacityHistoryEntry {
   testHoursSurplus: number;
   testPointsConverted: number;
   totalPoints: number;
+  /** Nome(s) da(s) sprint(s) deste escopo, pra exibição — ausente em entradas de antes dessa
+   * ligação existir, que continuam mostrando só o `scopeId` cru. */
+  sprintNames?: string;
+  /** Cadastro de planejamento de onde isso foi calculado, e um retrato do nome dele (sobrevive a
+   * ele ser renomeado ou apagado depois) — também ausente em entradas antigas. */
+  planId?: string;
+  planName?: string;
 }

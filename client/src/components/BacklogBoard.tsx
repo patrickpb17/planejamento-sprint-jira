@@ -718,6 +718,7 @@ export default function BacklogBoard({
         <TeamCapacityScreen
           scopeId={scopeId}
           sprints={sprints}
+          plan={plan}
           onClose={() => setView(null)}
           onApplyPlannedPoints={(points) => {
             setPlannedPoints(points);
