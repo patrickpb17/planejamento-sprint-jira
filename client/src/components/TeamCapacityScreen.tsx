@@ -52,11 +52,15 @@ export default function TeamCapacityScreen({
   onClose,
   onApplyPlannedPoints,
 }: {
-  scopeId: string;
+  /** `null` quando aberto direto da tela de entrada, sem um planejamento escolhido — aí a tela vira
+   * só consulta ao histórico (de todas as sprints), sem a parte de calcular/aplicar uma capacidade
+   * nova, que não faz sentido sem uma sprint de verdade pra aplicar. */
+  scopeId: string | null;
   sprints: SprintOption[];
   onClose: () => void;
-  onApplyPlannedPoints: (points: number) => void;
+  onApplyPlannedPoints?: (points: number) => void;
 }) {
+  const hasScope = scopeId !== null;
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const [config, setConfig] = useState<CapacityConfig | null>(null);
   const [configText, setConfigText] = useState({
@@ -73,14 +77,15 @@ export default function TeamCapacityScreen({
   const [computeError, setComputeError] = useState<string | null>(null);
   const [applied, setApplied] = useState(false);
   const [history, setHistory] = useState<CapacityHistoryEntry[]>([]);
-  const [showAllHistory, setShowAllHistory] = useState(false);
+  // Sem uma sprint aberta não tem "desta sprint" pra comparar com — começa (e fica) em "todas".
+  const [showAllHistory, setShowAllHistory] = useState(!hasScope);
   const [editingHistoryEntry, setEditingHistoryEntry] = useState<CapacityHistoryEntry | null>(null);
   const [savingPlan, setSavingPlan] = useState(false);
   const [savedPlan, setSavedPlan] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
-    const fetchHistory = showAllHistory ? getAllCapacityHistory() : getCapacityHistory(scopeId);
+    const fetchHistory = scopeId && !showAllHistory ? getCapacityHistory(scopeId) : getAllCapacityHistory();
     fetchHistory.then(setHistory).catch(() => {
       /* histórico é só consulta — uma falha aqui não impede o resto da tela de funcionar */
     });
@@ -141,6 +146,7 @@ export default function TeamCapacityScreen({
   }
 
   async function handleCompute() {
+    if (!scopeId) return;
     if (!startDate || !endDate || endDate < startDate) {
       setComputeError('Informe uma data de início e uma data fim (igual ou depois do início).');
       return;
@@ -159,7 +165,7 @@ export default function TeamCapacityScreen({
   }
 
   function toggleDay(role: 'coding' | 'testing', memberIndex: number, dayIndex: number) {
-    if (!capacity || !config) return;
+    if (!capacity || !config || !scopeId) return;
     const roleData = capacity[role];
     const member = roleData.members[memberIndex]!;
     const date = capacity.workingDays[dayIndex]!;
@@ -187,10 +193,10 @@ export default function TeamCapacityScreen({
   }
 
   async function handleApply() {
-    if (!capacity) return;
+    if (!capacity || !scopeId) return;
     try {
       await savePlannedPoints(scopeId, capacity.totalPoints);
-      onApplyPlannedPoints(capacity.totalPoints);
+      onApplyPlannedPoints?.(capacity.totalPoints);
       setApplied(true);
     } catch {
       /* mantém a tela aberta pro usuário tentar de novo */
@@ -200,6 +206,7 @@ export default function TeamCapacityScreen({
   /** Independente de "Aplicar aos Pontos Planejados" — só guarda um retrato deste cálculo no
    * histórico, sem mexer nos pontos planejados do backlog. */
   async function handleSavePlan() {
+    if (!scopeId) return;
     if (!startDate || !endDate || endDate < startDate) {
       setSaveError('Informe uma data de início e uma data fim (igual ou depois do início) antes de salvar.');
       return;
@@ -252,80 +259,91 @@ export default function TeamCapacityScreen({
 
       {state.status === 'loaded' && config && (
         <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 24, maxWidth: 1100 }}>
-          <section style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
-            <LabeledInput label="Horas por dia" value={configText.hoursPerDay} onChange={(v) => setConfigText((t) => ({ ...t, hoursPerDay: v }))} onCommit={() => commitNumberField('hoursPerDay', 'hoursPerDay')} />
-            <LabeledInput label="H/PT Codificação" value={configText.hoursPerPointCoding} onChange={(v) => setConfigText((t) => ({ ...t, hoursPerPointCoding: v }))} onCommit={() => commitNumberField('hoursPerPointCoding', 'hoursPerPointCoding')} />
-            <LabeledInput label="H/PT Teste" value={configText.hoursPerPointTest} onChange={(v) => setConfigText((t) => ({ ...t, hoursPerPointTest: v }))} onCommit={() => commitNumberField('hoursPerPointTest', 'hoursPerPointTest')} />
-            <LabeledInput label="% Incidentes" value={configText.incidentsPercent} onChange={(v) => setConfigText((t) => ({ ...t, incidentsPercent: v }))} onCommit={() => commitNumberField('incidentsPercent', 'incidentsPercent', true)} />
-            <LabeledInput label="% Retrabalho" value={configText.reworkPercent} onChange={(v) => setConfigText((t) => ({ ...t, reworkPercent: v }))} onCommit={() => commitNumberField('reworkPercent', 'reworkPercent', true)} />
-          </section>
+          {!hasScope && (
+            <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>
+              Aberto direto da tela de entrada — só pra consultar o que já foi salvo. Pra calcular uma capacidade nova (ou aplicá-la
+              aos pontos planejados), abra um planejamento primeiro.
+            </p>
+          )}
 
-          <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: 0, maxWidth: 560 }}>
-            As férias/ausências já vêm marcadas automaticamente a partir do calendário do time — ajuste manualmente na grade abaixo só quando precisar.
-          </p>
-
-          <section style={{ display: 'flex', gap: 32, flexWrap: 'wrap' }}>
-            <MemberListEditor title="Time de Codificação" members={config.codingMembers} onAdd={(name) => addMember('codingMembers', name)} onRemove={(name) => removeMember('codingMembers', name)} />
-            <MemberListEditor title="Time de Teste" members={config.testingMembers} onAdd={(name) => addMember('testingMembers', name)} onRemove={(name) => removeMember('testingMembers', name)} />
-          </section>
-
-          <section style={{ display: 'flex', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13, color: 'var(--text-secondary)' }}>
-              Data de início
-              <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} style={inputStyle} />
-            </label>
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13, color: 'var(--text-secondary)' }}>
-              Data fim
-              <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} style={inputStyle} />
-            </label>
-            <button type="button" onClick={handleCompute} disabled={computing} style={primaryButtonStyle(!computing)}>
-              {computing ? 'Calculando...' : 'Calcular capacidade'}
-            </button>
-          </section>
-          {computeError && <p style={{ color: 'var(--status-critical)', fontSize: 13, margin: 0 }}>{computeError}</p>}
-
-          {capacity && (
+          {hasScope && (
             <>
-              <CapacityBreakdownTable capacity={capacity} />
-
-              <section style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'center' }}>
-                <LabeledValue label="Horas de sobra dos testes" hint="(At - Ac) × H/PT de teste" value={formatPf(capacity.testHoursSurplus)} />
-                <LabeledValue
-                  label="(B) Horas convertidas em pontos de codificação"
-                  hint="folga/falta de teste ÷ H/PT Codificação"
-                  value={formatPf(capacity.testPointsConverted)}
-                />
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '10px 16px', borderRadius: 10, background: 'var(--surface-2)', minWidth: 220 }}>
-                  <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }} title="(A) Pontos - %Incidentes (Codificação) + (B)">
-                    ✅ Total de pontos (A + B)
-                  </span>
-                  <span className="tabular-nums" style={{ fontSize: 22, fontWeight: 700 }}>
-                    {formatPf(capacity.totalPoints)}
-                  </span>
-                  <button type="button" onClick={handleApply} style={primaryButtonStyle(true)}>
-                    {applied ? 'Aplicado ✓' : 'Aplicar aos Pontos Planejados'}
-                  </button>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <button type="button" onClick={handleSavePlan} disabled={savingPlan} style={{ ...textButtonStyle, opacity: savingPlan ? 0.6 : 1 }}>
-                    {savingPlan ? 'Salvando...' : savedPlan ? 'Planejamento salvo ✓' : '💾 Salvar planejamento'}
-                  </button>
-                  <span style={{ fontSize: 11, color: 'var(--text-muted)', maxWidth: 220 }}>
-                    Guarda este cálculo no histórico, sem aplicar os pontos no backlog.
-                  </span>
-                </div>
+              <section style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
+                <LabeledInput label="Horas por dia" value={configText.hoursPerDay} onChange={(v) => setConfigText((t) => ({ ...t, hoursPerDay: v }))} onCommit={() => commitNumberField('hoursPerDay', 'hoursPerDay')} />
+                <LabeledInput label="H/PT Codificação" value={configText.hoursPerPointCoding} onChange={(v) => setConfigText((t) => ({ ...t, hoursPerPointCoding: v }))} onCommit={() => commitNumberField('hoursPerPointCoding', 'hoursPerPointCoding')} />
+                <LabeledInput label="H/PT Teste" value={configText.hoursPerPointTest} onChange={(v) => setConfigText((t) => ({ ...t, hoursPerPointTest: v }))} onCommit={() => commitNumberField('hoursPerPointTest', 'hoursPerPointTest')} />
+                <LabeledInput label="% Incidentes" value={configText.incidentsPercent} onChange={(v) => setConfigText((t) => ({ ...t, incidentsPercent: v }))} onCommit={() => commitNumberField('incidentsPercent', 'incidentsPercent', true)} />
+                <LabeledInput label="% Retrabalho" value={configText.reworkPercent} onChange={(v) => setConfigText((t) => ({ ...t, reworkPercent: v }))} onCommit={() => commitNumberField('reworkPercent', 'reworkPercent', true)} />
               </section>
-              {saveError && <p style={{ color: 'var(--status-critical)', fontSize: 13, margin: 0 }}>{saveError}</p>}
 
-              <RoleGrid title="⌨️ Codificação" role="coding" workingDays={capacity.workingDays} members={capacity.coding.members} onToggleDay={toggleDay} />
-              <RoleGrid title="🔎 Teste" role="testing" workingDays={capacity.workingDays} members={capacity.testing.members} onToggleDay={toggleDay} />
+              <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: 0, maxWidth: 560 }}>
+                As férias/ausências já vêm marcadas automaticamente a partir do calendário do time — ajuste manualmente na grade abaixo só quando precisar.
+              </p>
+
+              <section style={{ display: 'flex', gap: 32, flexWrap: 'wrap' }}>
+                <MemberListEditor title="Time de Codificação" members={config.codingMembers} onAdd={(name) => addMember('codingMembers', name)} onRemove={(name) => removeMember('codingMembers', name)} />
+                <MemberListEditor title="Time de Teste" members={config.testingMembers} onAdd={(name) => addMember('testingMembers', name)} onRemove={(name) => removeMember('testingMembers', name)} />
+              </section>
+
+              <section style={{ display: 'flex', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13, color: 'var(--text-secondary)' }}>
+                  Data de início
+                  <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} style={inputStyle} />
+                </label>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13, color: 'var(--text-secondary)' }}>
+                  Data fim
+                  <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} style={inputStyle} />
+                </label>
+                <button type="button" onClick={handleCompute} disabled={computing} style={primaryButtonStyle(!computing)}>
+                  {computing ? 'Calculando...' : 'Calcular capacidade'}
+                </button>
+              </section>
+              {computeError && <p style={{ color: 'var(--status-critical)', fontSize: 13, margin: 0 }}>{computeError}</p>}
+
+              {capacity && (
+                <>
+                  <CapacityBreakdownTable capacity={capacity} />
+
+                  <section style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <LabeledValue label="Horas de sobra dos testes" hint="(At - Ac) × H/PT de teste" value={formatPf(capacity.testHoursSurplus)} />
+                    <LabeledValue
+                      label="(B) Horas convertidas em pontos de codificação"
+                      hint="folga/falta de teste ÷ H/PT Codificação"
+                      value={formatPf(capacity.testPointsConverted)}
+                    />
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '10px 16px', borderRadius: 10, background: 'var(--surface-2)', minWidth: 220 }}>
+                      <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }} title="(A) Pontos - %Incidentes (Codificação) + (B)">
+                        ✅ Total de pontos (A + B)
+                      </span>
+                      <span className="tabular-nums" style={{ fontSize: 22, fontWeight: 700 }}>
+                        {formatPf(capacity.totalPoints)}
+                      </span>
+                      <button type="button" onClick={handleApply} style={primaryButtonStyle(true)}>
+                        {applied ? 'Aplicado ✓' : 'Aplicar aos Pontos Planejados'}
+                      </button>
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <button type="button" onClick={handleSavePlan} disabled={savingPlan} style={{ ...textButtonStyle, opacity: savingPlan ? 0.6 : 1 }}>
+                        {savingPlan ? 'Salvando...' : savedPlan ? 'Planejamento salvo ✓' : '💾 Salvar planejamento'}
+                      </button>
+                      <span style={{ fontSize: 11, color: 'var(--text-muted)', maxWidth: 220 }}>
+                        Guarda este cálculo no histórico, sem aplicar os pontos no backlog.
+                      </span>
+                    </div>
+                  </section>
+                  {saveError && <p style={{ color: 'var(--status-critical)', fontSize: 13, margin: 0 }}>{saveError}</p>}
+
+                  <RoleGrid title="⌨️ Codificação" role="coding" workingDays={capacity.workingDays} members={capacity.coding.members} onToggleDay={toggleDay} />
+                  <RoleGrid title="🔎 Teste" role="testing" workingDays={capacity.workingDays} members={capacity.testing.members} onToggleDay={toggleDay} />
+                </>
+              )}
             </>
           )}
 
           <CapacityHistorySection
             history={history}
             showAll={showAllHistory}
-            onToggleShowAll={setShowAllHistory}
+            onToggleShowAll={hasScope ? setShowAllHistory : undefined}
             onOpenEdit={setEditingHistoryEntry}
             onDelete={handleDeleteHistoryEntry}
           />
@@ -355,7 +373,9 @@ function CapacityHistorySection({
 }: {
   history: CapacityHistoryEntry[];
   showAll: boolean;
-  onToggleShowAll: (value: boolean) => void;
+  /** Ausente quando não há uma sprint aberta pra comparar com "todas" — aí a tela já está travada
+   * em "todas" e não faz sentido mostrar a opção de alternar. */
+  onToggleShowAll: ((value: boolean) => void) | undefined;
   onOpenEdit: (entry: CapacityHistoryEntry) => void;
   onDelete: (id: string) => Promise<void>;
 }) {
@@ -377,10 +397,12 @@ function CapacityHistorySection({
     <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <h2 style={{ fontSize: 14, margin: 0 }}>🕓 Histórico de planejamentos</h2>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: 'var(--text-secondary)' }}>
-          <input type="checkbox" checked={showAll} onChange={(e) => onToggleShowAll(e.target.checked)} />
-          Ver de todas as sprints
-        </label>
+        {onToggleShowAll && (
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: 'var(--text-secondary)' }}>
+            <input type="checkbox" checked={showAll} onChange={(e) => onToggleShowAll(e.target.checked)} />
+            Ver de todas as sprints
+          </label>
+        )}
       </div>
       {history.length === 0 ? (
         <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: 0 }}>Nenhum planejamento salvo ainda.</p>

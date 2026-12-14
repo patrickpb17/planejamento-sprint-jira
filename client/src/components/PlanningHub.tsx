@@ -20,12 +20,14 @@ export default function PlanningHub({
   onPick,
   onOpenSettings,
   onOpenHistory,
+  onOpenCapacity,
   theme,
   onToggleTheme,
 }: {
   onPick: (sprints: SprintOption[], record: PlanningRecord) => void;
   onOpenSettings: () => void;
   onOpenHistory: () => void;
+  onOpenCapacity: () => void;
   theme: Theme;
   onToggleTheme: () => void;
 }) {
@@ -129,9 +131,14 @@ export default function PlanningHub({
         onToggleTheme={onToggleTheme}
         onOpenSettings={onOpenSettings}
         right={
-          <button type="button" onClick={onOpenHistory} style={textButtonStyle}>
-            ✅ Planejados
-          </button>
+          <>
+            <button type="button" onClick={onOpenCapacity} style={textButtonStyle}>
+              👥 Capacidade do Time
+            </button>
+            <button type="button" onClick={onOpenHistory} style={textButtonStyle}>
+              ✅ Planejados
+            </button>
+          </>
         }
       />
       <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>

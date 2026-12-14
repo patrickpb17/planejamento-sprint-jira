@@ -5,6 +5,7 @@ import SettingsScreen from './components/SettingsScreen.js';
 import PlanningHub from './components/PlanningHub.js';
 import BacklogBoard from './components/BacklogBoard.js';
 import PlanningHistoryScreen from './components/PlanningHistoryScreen.js';
+import TeamCapacityScreen from './components/TeamCapacityScreen.js';
 
 type AppState =
   | { status: 'loading' }
@@ -49,6 +50,7 @@ export default function App() {
   const [state, setState] = useState<AppState>({ status: 'loading' });
   const [showSettings, setShowSettings] = useState(false);
   const [showPlanningHistory, setShowPlanningHistory] = useState(false);
+  const [showTeamCapacity, setShowTeamCapacity] = useState(false);
   const [selectedSprints, setSelectedSprints] = useState<SprintOption[] | null>(null);
   const [activePlan, setActivePlan] = useState<PlanningRecord | null>(null);
   const [theme, setTheme] = useState<Theme>(getInitialTheme);
@@ -156,6 +158,10 @@ export default function App() {
     return <PlanningHistoryScreen onClose={() => setShowPlanningHistory(false)} />;
   }
 
+  if (showTeamCapacity) {
+    return <TeamCapacityScreen scopeId={null} sprints={[]} onClose={() => setShowTeamCapacity(false)} />;
+  }
+
   if (restoringFromUrl) {
     return <CenteredMessage text="Carregando..." />;
   }
@@ -166,6 +172,7 @@ export default function App() {
         onPick={pickSprints}
         onOpenSettings={() => setShowSettings(true)}
         onOpenHistory={() => setShowPlanningHistory(true)}
+        onOpenCapacity={() => setShowTeamCapacity(true)}
         theme={theme}
         onToggleTheme={toggleTheme}
       />
