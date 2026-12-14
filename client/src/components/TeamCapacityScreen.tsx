@@ -272,8 +272,8 @@ export default function TeamCapacityScreen({
                 <LabeledInput label="Horas por dia" value={configText.hoursPerDay} onChange={(v) => setConfigText((t) => ({ ...t, hoursPerDay: v }))} onCommit={() => commitNumberField('hoursPerDay', 'hoursPerDay')} />
                 <LabeledInput label="H/PT Codificação" value={configText.hoursPerPointCoding} onChange={(v) => setConfigText((t) => ({ ...t, hoursPerPointCoding: v }))} onCommit={() => commitNumberField('hoursPerPointCoding', 'hoursPerPointCoding')} />
                 <LabeledInput label="H/PT Teste" value={configText.hoursPerPointTest} onChange={(v) => setConfigText((t) => ({ ...t, hoursPerPointTest: v }))} onCommit={() => commitNumberField('hoursPerPointTest', 'hoursPerPointTest')} />
-                <LabeledInput label="% Incidentes" value={configText.incidentsPercent} onChange={(v) => setConfigText((t) => ({ ...t, incidentsPercent: v }))} onCommit={() => commitNumberField('incidentsPercent', 'incidentsPercent', true)} />
-                <LabeledInput label="% Retrabalho" value={configText.reworkPercent} onChange={(v) => setConfigText((t) => ({ ...t, reworkPercent: v }))} onCommit={() => commitNumberField('reworkPercent', 'reworkPercent', true)} />
+                <LabeledInput label="% Retrabalho" value={configText.incidentsPercent} onChange={(v) => setConfigText((t) => ({ ...t, incidentsPercent: v }))} onCommit={() => commitNumberField('incidentsPercent', 'incidentsPercent', true)} />
+                <LabeledInput label="% Testes" value={configText.reworkPercent} onChange={(v) => setConfigText((t) => ({ ...t, reworkPercent: v }))} onCommit={() => commitNumberField('reworkPercent', 'reworkPercent', true)} />
               </section>
 
               <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: 0, maxWidth: 560 }}>
