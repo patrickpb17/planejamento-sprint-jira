@@ -40,7 +40,9 @@ async function computeCapacityForScope(store: JsonFileStore, scopeId: string, st
   ]);
   const overrides = allOverrides[scopeId] ?? {};
 
-  const codingMembers = buildRoster('coding', config.codingMembers, dates, absenceEvents, overrides);
+  // O %Testes só desconta os dias finais do Time de Codificação (reserva o fim da sprint pra fase
+  // de testes) — o Time de Teste em si não perde dias por causa dele.
+  const codingMembers = buildRoster('coding', config.codingMembers, dates, absenceEvents, overrides, config.reworkPercent);
   const testingMembers = buildRoster('testing', config.testingMembers, dates, absenceEvents, overrides);
   const result = computeTeamCapacity(config, codingMembers, testingMembers);
 
@@ -72,7 +74,7 @@ async function computeCapacityPreview(
   const dates = workingDaysInRange(startDate, endDate);
   const absenceEvents = await readAbsenceSnapshot(store);
 
-  const codingMembers = buildRoster('coding', codingMemberNames, dates, absenceEvents, {});
+  const codingMembers = buildRoster('coding', codingMemberNames, dates, absenceEvents, {}, config.reworkPercent);
   const testingMembers = buildRoster('testing', testingMemberNames, dates, absenceEvents, {});
   const result = computeTeamCapacity(config, codingMembers, testingMembers);
 

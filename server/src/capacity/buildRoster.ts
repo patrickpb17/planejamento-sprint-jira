@@ -5,7 +5,9 @@ import { overrideKey } from './capacityOverridesStore.js';
 
 /**
  * Resolve, pra cada pessoa e cada dia, se ela está disponível: por padrão sim, a não ser que o
- * calendário de ausências diga que não — e um ajuste manual (override) sempre vence sobre os dois.
+ * calendário de ausências diga que não, ou que o dia caia nos últimos `finalDaysDiscountPercent`
+ * dias úteis do período (ex.: reservados pra fase de testes) — e um ajuste manual (override)
+ * sempre vence sobre os três.
  */
 export function buildRoster(
   role: 'coding' | 'testing',
@@ -13,13 +15,19 @@ export function buildRoster(
   dates: string[],
   absenceEvents: IcsEvent[],
   overrides: Record<string, boolean>,
+  finalDaysDiscountPercent = 0,
 ): CapacityMember[] {
+  // Índice a partir do qual um dia já conta como "descontado" — ex.: 20 dias úteis e 10% vira 18
+  // (os 2 últimos dias ficam de fora).
+  const discountFromIndex = dates.length - Math.round(dates.length * finalDaysDiscountPercent);
+
   return members.map((name) => {
     const absentByCalendar = memberAbsenceByDate(absenceEvents, name, dates);
     const days = dates.map((date, index) => {
       const key = overrideKey(role, name, date);
       if (key in overrides) return overrides[key]!;
-      return !absentByCalendar[index];
+      const discounted = finalDaysDiscountPercent > 0 && index >= discountFromIndex;
+      return !absentByCalendar[index] && !discounted;
     });
     return { name, days };
   });

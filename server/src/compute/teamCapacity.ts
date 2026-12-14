@@ -17,7 +17,10 @@ export interface TeamCapacityConfig {
   hoursPerPointTest: number;
   /** Fração (0 a 1) de pontos descontada por trabalho com incidentes. */
   incidentsPercent: number;
-  /** Fração (0 a 1) aplicada ao converter a folga/falta de teste em pontos de codificação. */
+  /** Fração (0 a 1) dos últimos dias úteis da sprint descontados da disponibilidade do Time de
+   * Codificação — ex.: reservar o fim da sprint pra fase de testes. Aplicado em `buildRoster`
+   * (como um default, igual ausência de calendário — um ajuste manual na grade ainda vence), não
+   * aqui: quando chega em `computeTeamCapacity` já está refletido nos `days` de cada pessoa. */
   reworkPercent: number;
 }
 
@@ -37,11 +40,13 @@ export interface TeamCapacityResult {
   coding: RoleCapacity;
   testing: RoleCapacity;
   /** Horas de folga (ou falta) de teste em relação à codificação — negativo quando falta
-   * capacidade de teste frente à de codificação. */
+   * capacidade de teste frente à de codificação. Só informativo, não entra em `totalPoints`. */
   testHoursSurplus: number;
-  /** A folga/falta de teste convertida em pontos de codificação — "(B)" na planilha. */
+  /** @deprecated Sempre 0 — mantido só pra compatibilidade com retratos já salvos no histórico
+   * (que guardavam aqui a antiga conversão de folga de teste em pontos de codificação). */
   testPointsConverted: number;
-  /** Capacidade final do time na sprint, em pontos — "(A + B)" na planilha. */
+  /** Capacidade final do time na sprint, em pontos — os pontos da Codificação (já com %Retrabalho
+   * e, via `buildRoster`, com os dias finais do %Testes descontados). */
   totalPoints: number;
 }
 
@@ -66,13 +71,11 @@ export function computeTeamCapacity(
   const testingRole = computeRole(testing, config.hoursPerDay, config.hoursPerPointTest, config.incidentsPercent);
 
   // Sem ninguém cadastrado no time de teste, o time simplesmente não separa essa função — não é
-  // uma falta de capacidade de teste que deva penalizar a codificação. Só compara as duas
-  // capacidades (e aplica a conversão A+B) quando o time de teste existe de verdade.
+  // uma falta de capacidade de teste que deva penalizar a codificação. Só informativo mesmo com
+  // o time de teste existindo: não desconta/soma nada do total (ver comentário de `totalPoints`).
   const hasTestingTeam = testing.length > 0;
   const testHoursSurplus = hasTestingTeam ? (testingRole.adjustedPoints - codingRole.adjustedPoints) * config.hoursPerPointTest : 0;
-  const testPointsConverted =
-    hasTestingTeam && config.hoursPerPointCoding > 0 ? (testHoursSurplus * config.reworkPercent) / config.hoursPerPointCoding : 0;
-  const totalPoints = codingRole.adjustedPoints + testPointsConverted;
+  const totalPoints = codingRole.adjustedPoints;
 
-  return { coding: codingRole, testing: testingRole, testHoursSurplus, testPointsConverted, totalPoints };
+  return { coding: codingRole, testing: testingRole, testHoursSurplus, testPointsConverted: 0, totalPoints };
 }

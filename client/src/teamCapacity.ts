@@ -10,7 +10,9 @@ const RETRO_FRACTION = 0.01875;
 export interface TeamCapacityTotals {
   coding: Omit<RoleCapacity, 'members'>;
   testing: Omit<RoleCapacity, 'members'>;
+  /** Só informativo — não entra em `totalPoints`. */
   testHoursSurplus: number;
+  /** @deprecated Sempre 0 — mantido só pra compatibilidade com retratos já salvos no histórico. */
   testPointsConverted: number;
   totalPoints: number;
 }
@@ -32,12 +34,11 @@ export function computeTeamCapacityTotals(config: CapacityConfig, coding: Capaci
   const testingRole = computeRole(testing, config.hoursPerDay, config.hoursPerPointTest, config.incidentsPercent);
 
   // Sem ninguém cadastrado no time de teste, não é uma falta de capacidade de teste — o time só
-  // não separa essa função. Só entra a conversão A+B quando o time de teste existe de verdade.
+  // não separa essa função. Só informativo mesmo com o time de teste existindo (ver comentário de
+  // `testHoursSurplus` acima).
   const hasTestingTeam = testing.length > 0;
   const testHoursSurplus = hasTestingTeam ? (testingRole.adjustedPoints - codingRole.adjustedPoints) * config.hoursPerPointTest : 0;
-  const testPointsConverted =
-    hasTestingTeam && config.hoursPerPointCoding > 0 ? (testHoursSurplus * config.reworkPercent) / config.hoursPerPointCoding : 0;
-  const totalPoints = codingRole.adjustedPoints + testPointsConverted;
+  const totalPoints = codingRole.adjustedPoints;
 
-  return { coding: codingRole, testing: testingRole, testHoursSurplus, testPointsConverted, totalPoints };
+  return { coding: codingRole, testing: testingRole, testHoursSurplus, testPointsConverted: 0, totalPoints };
 }

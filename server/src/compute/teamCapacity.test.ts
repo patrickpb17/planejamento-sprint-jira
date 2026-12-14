@@ -47,19 +47,23 @@ describe('computeTeamCapacity', () => {
     expect(result.totalPoints).toBeCloseTo(result.coding.adjustedPoints, 6);
   });
 
-  test('when there is a testing team short of coding capacity, it reduces the total points', () => {
+  test('a testing team short of coding capacity shows up in testHoursSurplus, but no longer affects totalPoints', () => {
+    // O %Testes agora desconta dias finais da Codificação (ver buildRoster.test.ts), não converte
+    // mais a folga/falta de teste em pontos extras — totalPoints é sempre só os pontos da
+    // Codificação, qualquer que seja o desbalanço com o time de Teste.
     const shortTesting = [member('Tester', Array(5).fill(true))]; // bem menos dias que os 18 da codificação
     const result = computeTeamCapacity(config, coding, shortTesting);
     expect(result.testHoursSurplus).toBeCloseTo((result.testing.adjustedPoints - result.coding.adjustedPoints) * config.hoursPerPointTest, 6);
-    expect(result.testPointsConverted).toBeLessThan(0);
-    expect(result.totalPoints).toBeLessThan(result.coding.adjustedPoints);
+    expect(result.testPointsConverted).toBe(0);
+    expect(result.totalPoints).toBeCloseTo(result.coding.adjustedPoints, 6);
   });
 
-  test('when testing capacity matches coding capacity, nothing is added or removed', () => {
+  test('testPointsConverted is always 0 now — kept only for compatibility with old saved history entries', () => {
     const balancedConfig: TeamCapacityConfig = { ...config, hoursPerPointTest: config.hoursPerPointCoding };
     const matchingTesting = [member('Tester', Array(18).fill(true))];
     const result = computeTeamCapacity(balancedConfig, coding, matchingTesting);
     expect(result.testHoursSurplus).toBeCloseTo(0, 6);
+    expect(result.testPointsConverted).toBe(0);
     expect(result.totalPoints).toBeCloseTo(result.coding.adjustedPoints, 6);
   });
 

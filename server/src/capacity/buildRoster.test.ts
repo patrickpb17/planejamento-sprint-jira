@@ -32,4 +32,32 @@ describe('buildRoster', () => {
     const roster = buildRoster('coding', ['Gustavo'], dates, [], overrides);
     expect(roster[0]!.days).toEqual([true, true, true]);
   });
+
+  describe('finalDaysDiscountPercent', () => {
+    const tenDates = Array.from({ length: 10 }, (_, i) => `2027-01-${String(11 + i).padStart(2, '0')}`);
+
+    test('with 0 (the default), no day is discounted', () => {
+      const roster = buildRoster('coding', ['Gustavo'], tenDates, [], {});
+      expect(roster[0]!.days).toEqual(Array(10).fill(true));
+    });
+
+    test('discounts the last N days, proportional to the percentage', () => {
+      const roster = buildRoster('coding', ['Gustavo'], tenDates, [], {}, 0.2); // 20% de 10 dias = 2 dias
+      expect(roster[0]!.days).toEqual([true, true, true, true, true, true, true, true, false, false]);
+    });
+
+    test('a manual override still wins over the discount, in either direction', () => {
+      const overrides = {
+        [overrideKey('coding', 'Gustavo', '2027-01-19')]: true, // dia descontado, mas liberado manualmente
+        [overrideKey('coding', 'Gustavo', '2027-01-15')]: false, // dia normal, mas tirado manualmente
+      };
+      const roster = buildRoster('coding', ['Gustavo'], tenDates, [], overrides, 0.2);
+      expect(roster[0]!.days).toEqual([true, true, true, true, false, true, true, true, true, false]);
+    });
+
+    test('does not affect a role the discount was not passed for (e.g. testing)', () => {
+      const roster = buildRoster('testing', ['Tester'], tenDates, [], {});
+      expect(roster[0]!.days).toEqual(Array(10).fill(true));
+    });
+  });
 });

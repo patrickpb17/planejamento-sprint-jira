@@ -273,7 +273,13 @@ export default function TeamCapacityScreen({
                 <LabeledInput label="H/PT Codificação" value={configText.hoursPerPointCoding} onChange={(v) => setConfigText((t) => ({ ...t, hoursPerPointCoding: v }))} onCommit={() => commitNumberField('hoursPerPointCoding', 'hoursPerPointCoding')} />
                 <LabeledInput label="H/PT Teste" value={configText.hoursPerPointTest} onChange={(v) => setConfigText((t) => ({ ...t, hoursPerPointTest: v }))} onCommit={() => commitNumberField('hoursPerPointTest', 'hoursPerPointTest')} />
                 <LabeledInput label="% Retrabalho" value={configText.incidentsPercent} onChange={(v) => setConfigText((t) => ({ ...t, incidentsPercent: v }))} onCommit={() => commitNumberField('incidentsPercent', 'incidentsPercent', true)} />
-                <LabeledInput label="% Testes" value={configText.reworkPercent} onChange={(v) => setConfigText((t) => ({ ...t, reworkPercent: v }))} onCommit={() => commitNumberField('reworkPercent', 'reworkPercent', true)} />
+                <LabeledInput
+                  label="% Testes"
+                  hint="Desconta este % dos últimos dias úteis da sprint da disponibilidade do Time de Codificação, como se reservasse o fim da sprint pra fase de testes — os dias ficam desmarcados na grade abaixo, mas ainda dá pra ajustar manualmente."
+                  value={configText.reworkPercent}
+                  onChange={(v) => setConfigText((t) => ({ ...t, reworkPercent: v }))}
+                  onCommit={() => commitNumberField('reworkPercent', 'reworkPercent', true)}
+                />
               </section>
 
               <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: 0, maxWidth: 560 }}>
@@ -305,15 +311,14 @@ export default function TeamCapacityScreen({
                   <CapacityBreakdownTable capacity={capacity} />
 
                   <section style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'center' }}>
-                    <LabeledValue label="Horas de sobra dos testes" hint="(At - Ac) × H/PT de teste" value={formatPf(capacity.testHoursSurplus)} />
                     <LabeledValue
-                      label="(B) Horas convertidas em pontos de codificação"
-                      hint="folga/falta de teste ÷ H/PT Codificação"
-                      value={formatPf(capacity.testPointsConverted)}
+                      label="Horas de sobra dos testes"
+                      hint="(At - Ac) × H/PT de teste — só informativo, não entra no total"
+                      value={formatPf(capacity.testHoursSurplus)}
                     />
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '10px 16px', borderRadius: 10, background: 'var(--surface-2)', minWidth: 220 }}>
-                      <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }} title="(A) Pontos - %Retrabalho (Codificação) + (B)">
-                        ✅ Total de pontos (A + B)
+                      <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }} title="(A) Pontos - %Retrabalho, já com os dias finais da sprint descontados do Time de Codificação pelo %Testes">
+                        ✅ Total de pontos (A)
                       </span>
                       <span className="tabular-nums" style={{ fontSize: 22, fontWeight: 700 }}>
                         {formatPf(capacity.totalPoints)}
@@ -416,7 +421,7 @@ function CapacityHistorySection({
                 <th style={dayHeaderCellStyle}>Período</th>
                 <th style={dayHeaderCellStyle}>Codificação</th>
                 <th style={dayHeaderCellStyle}>Teste</th>
-                <th style={dayHeaderCellStyle}>Total (A+B)</th>
+                <th style={dayHeaderCellStyle}>Total</th>
                 <th style={dayHeaderCellStyle} />
               </tr>
             </thead>
@@ -655,17 +660,19 @@ export function MemberListEditor({
 
 export function LabeledInput({
   label,
+  hint,
   value,
   onChange,
   onCommit,
 }: {
   label: string;
+  hint?: string;
   value: string;
   onChange: (value: string) => void;
   onCommit: () => void;
 }) {
   return (
-    <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13, color: 'var(--text-secondary)' }}>
+    <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13, color: 'var(--text-secondary)' }} title={hint}>
       {label}
       <input
         className="tabular-nums"
