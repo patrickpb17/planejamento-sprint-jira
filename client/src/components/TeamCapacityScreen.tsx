@@ -312,7 +312,7 @@ export default function TeamCapacityScreen({
                       value={formatPf(capacity.testPointsConverted)}
                     />
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '10px 16px', borderRadius: 10, background: 'var(--surface-2)', minWidth: 220 }}>
-                      <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }} title="(A) Pontos - %Incidentes (Codificação) + (B)">
+                      <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }} title="(A) Pontos - %Retrabalho (Codificação) + (B)">
                         ✅ Total de pontos (A + B)
                       </span>
                       <span className="tabular-nums" style={{ fontSize: 22, fontWeight: 700 }}>
@@ -461,7 +461,7 @@ function CapacityHistorySection({
 }
 
 /** Reproduz, linha a linha, as mesmas colunas da planilha "Cálculo de tempo nas Sprints" (Horas →
- * cerimônias → Horas disponíveis → Pontos → (A) Pontos-%Incidentes) pra cada papel — pra dar pra
+ * cerimônias → Horas disponíveis → Pontos → (A) Pontos-%Retrabalho) pra cada papel — pra dar pra
  * conferir cada etapa do cálculo, não só o resultado final. */
 export function CapacityBreakdownTable({ capacity }: { capacity: TeamCapacityResponse }) {
   const columns: { label: string; hint?: string; get: (role: TeamCapacityResponse['coding']) => string }[] = [
@@ -476,7 +476,7 @@ export function CapacityBreakdownTable({ capacity }: { capacity: TeamCapacityRes
     { label: 'Duração Retrospective', get: (r) => formatPf(r.retroHours) },
     { label: 'Horas disponíveis', get: (r) => formatPf(r.availableHours) },
     { label: 'Pontos', get: (r) => formatPf(r.points) },
-    { label: '(A) Pontos - %Incidentes', get: (r) => formatPf(r.adjustedPoints) },
+    { label: '(A) Pontos - %Retrabalho', get: (r) => formatPf(r.adjustedPoints) },
   ];
 
   return (

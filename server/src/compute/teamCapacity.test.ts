@@ -63,7 +63,7 @@ describe('computeTeamCapacity', () => {
     expect(result.totalPoints).toBeCloseTo(result.coding.adjustedPoints, 6);
   });
 
-  test('%Incidentes reduces the adjusted points of a role', () => {
+  test('%Retrabalho reduces the adjusted points of a role', () => {
     const withIncidents = computeTeamCapacity({ ...config, incidentsPercent: 0.1 }, coding, testing);
     const withoutIncidents = computeTeamCapacity(config, coding, testing);
     expect(withIncidents.coding.adjustedPoints).toBeCloseTo(withoutIncidents.coding.adjustedPoints * 0.9, 6);

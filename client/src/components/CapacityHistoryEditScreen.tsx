@@ -225,7 +225,7 @@ export default function CapacityHistoryEditScreen({
             value={formatPf(capacity.testPointsConverted)}
           />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '10px 16px', borderRadius: 10, background: 'var(--surface-2)', minWidth: 220 }}>
-            <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }} title="(A) Pontos - %Incidentes (Codificação) + (B)">
+            <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }} title="(A) Pontos - %Retrabalho (Codificação) + (B)">
               ✅ Total de pontos (A + B)
             </span>
             <span className="tabular-nums" style={{ fontSize: 22, fontWeight: 700 }}>

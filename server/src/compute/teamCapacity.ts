@@ -29,7 +29,7 @@ export interface RoleCapacity {
   retroHours: number;
   availableHours: number;
   points: number;
-  /** Pontos já descontados de %Incidentes — "(A)" na planilha. */
+  /** Pontos já descontados de %Retrabalho — "(A)" na planilha. */
   adjustedPoints: number;
 }
 
