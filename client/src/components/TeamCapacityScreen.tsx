@@ -81,6 +81,7 @@ export default function TeamCapacityScreen({
   const [computing, setComputing] = useState(false);
   const [computeError, setComputeError] = useState<string | null>(null);
   const [applied, setApplied] = useState(false);
+  const [applyError, setApplyError] = useState<string | null>(null);
   const [history, setHistory] = useState<CapacityHistoryEntry[]>([]);
   // Sem uma sprint aberta não tem "desta sprint" pra comparar com — começa (e fica) em "todas".
   const [showAllHistory, setShowAllHistory] = useState(!hasScope);
@@ -159,6 +160,7 @@ export default function TeamCapacityScreen({
     setComputing(true);
     setComputeError(null);
     setApplied(false);
+    setApplyError(null);
     try {
       const result = await fetchTeamCapacity(scopeId, startDate, endDate);
       setCapacity(result);
@@ -199,12 +201,15 @@ export default function TeamCapacityScreen({
 
   async function handleApply() {
     if (!capacity || !scopeId) return;
+    setApplyError(null);
     try {
       await savePlannedPoints(scopeId, capacity.totalPoints);
       onApplyPlannedPoints?.(capacity.totalPoints);
       setApplied(true);
-    } catch {
-      /* mantém a tela aberta pro usuário tentar de novo */
+    } catch (err) {
+      // Mantém a tela aberta pro usuário tentar de novo — mas precisa avisar que falhou, senão a
+      // pessoa acha que aplicou e só descobre depois que "Pontos planejados" continua sem valor.
+      setApplyError(err instanceof ApiError ? err.message : 'Erro ao aplicar os pontos planejados — tente novamente.');
     }
   }
 
@@ -359,6 +364,7 @@ export default function TeamCapacityScreen({
                       </span>
                     </div>
                   </section>
+                  {applyError && <p style={{ color: 'var(--status-critical)', fontSize: 13, margin: 0 }}>{applyError}</p>}
                   {saveError && <p style={{ color: 'var(--status-critical)', fontSize: 13, margin: 0 }}>{saveError}</p>}
 
                   <RoleGrid title="⌨️ Codificação" role="coding" workingDays={capacity.workingDays} members={capacity.coding.members} onToggleDay={toggleDay} />
