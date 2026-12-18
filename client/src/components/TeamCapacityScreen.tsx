@@ -239,6 +239,12 @@ export default function TeamCapacityScreen({
     setEditingHistoryEntry(null);
   }
 
+  /** "Salvar planejamento" dentro da edição — grava como entrada nova, sem fechar a tela, pra dar
+   * pra continuar ajustando e regerando outra vez. */
+  function handleHistoryEntrySavedAsNew(created: CapacityHistoryEntry) {
+    setHistory((current) => [created, ...current]);
+  }
+
   async function handleDeleteHistoryEntry(id: string) {
     await deleteCapacityHistoryEntry(id);
     setHistory((current) => current.filter((entry) => entry.id !== id));
@@ -376,6 +382,7 @@ export default function TeamCapacityScreen({
         <CapacityHistoryEditScreen
           entry={editingHistoryEntry}
           onSaved={handleHistoryEntrySaved}
+          onSavedAsNew={handleHistoryEntrySavedAsNew}
           onClose={() => setEditingHistoryEntry(null)}
         />
       )}

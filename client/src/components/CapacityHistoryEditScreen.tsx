@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { previewTeamCapacity, updateCapacityHistoryEntry, ApiError } from '../api/client.js';
+import { previewTeamCapacity, updateCapacityHistoryEntry, saveCapacityHistoryEntry, ApiError } from '../api/client.js';
 import { computeTeamCapacityTotals } from '../teamCapacity.js';
 import { formatPf } from '../format.js';
 import type { CapacityConfig, CapacityHistoryEntry, CapacityMember, TeamCapacityResponse } from '../types.js';
@@ -23,10 +23,14 @@ import {
 export default function CapacityHistoryEditScreen({
   entry,
   onSaved,
+  onSavedAsNew,
   onClose,
 }: {
   entry: CapacityHistoryEntry;
   onSaved: (updated: CapacityHistoryEntry) => void;
+  /** Chamado ao gravar o recálculo como um planejamento novo no histórico (em vez de substituir
+   * `entry`) — permite editar e regerar sem perder o retrato original. */
+  onSavedAsNew: (created: CapacityHistoryEntry) => void;
   onClose: () => void;
 }) {
   const [config, setConfig] = useState<CapacityConfig>(entry.config);
@@ -53,6 +57,8 @@ export default function CapacityHistoryEditScreen({
   const [hasRecomputed, setHasRecomputed] = useState(false);
   const [recomputing, setRecomputing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [savingNew, setSavingNew] = useState(false);
+  const [savedNew, setSavedNew] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   function parseLocaleNumber(text: string): number | null {
@@ -68,6 +74,7 @@ export default function CapacityHistoryEditScreen({
     }
     setConfig((c) => ({ ...c, [configField]: divideBy100 ? parsed / 100 : parsed }));
     setHasRecomputed(false);
+    setSavedNew(false);
   }
 
   function addMember(role: 'codingMembers' | 'testingMembers', name: string) {
@@ -75,11 +82,13 @@ export default function CapacityHistoryEditScreen({
     if (!trimmed || config[role].includes(trimmed)) return;
     setConfig((c) => ({ ...c, [role]: [...c[role], trimmed] }));
     setHasRecomputed(false);
+    setSavedNew(false);
   }
 
   function removeMember(role: 'codingMembers' | 'testingMembers', name: string) {
     setConfig((c) => ({ ...c, [role]: c[role].filter((m) => m !== name) }));
     setHasRecomputed(false);
+    setSavedNew(false);
   }
 
   async function handleRecompute() {
@@ -89,6 +98,7 @@ export default function CapacityHistoryEditScreen({
     }
     setRecomputing(true);
     setError(null);
+    setSavedNew(false);
     try {
       const result = await previewTeamCapacity(config, startDate, endDate);
       setCapacity(result);
@@ -148,6 +158,37 @@ export default function CapacityHistoryEditScreen({
     }
   }
 
+  /** Independente de "Salvar alterações" — grava o recálculo como um planejamento novo no
+   * histórico, mantendo `entry` intacto, pra dar pra editar e regerar sem perder o retrato original. */
+  async function handleSaveAsNew() {
+    if (!startDate || !endDate || endDate < startDate) {
+      setError('Informe uma data de início e uma data fim (igual ou depois do início).');
+      return;
+    }
+    setSavingNew(true);
+    setError(null);
+    setSavedNew(false);
+    try {
+      const created = await saveCapacityHistoryEntry(entry.scopeId, startDate, endDate, {
+        sprintNames: entry.sprintNames,
+        planId: entry.planId,
+        planName: entry.planName,
+        config,
+        coding: capacity.coding,
+        testing: capacity.testing,
+        testHoursSurplus: capacity.testHoursSurplus,
+        testPointsConverted: capacity.testPointsConverted,
+        totalPoints: capacity.totalPoints,
+      });
+      onSavedAsNew(created);
+      setSavedNew(true);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Erro ao salvar o planejamento.');
+    } finally {
+      setSavingNew(false);
+    }
+  }
+
   return (
     <div
       style={{
@@ -202,6 +243,7 @@ export default function CapacityHistoryEditScreen({
               onChange={(e) => {
                 setStartDate(e.target.value);
                 setHasRecomputed(false);
+                setSavedNew(false);
               }}
               style={inputStyle}
             />
@@ -214,6 +256,7 @@ export default function CapacityHistoryEditScreen({
               onChange={(e) => {
                 setEndDate(e.target.value);
                 setHasRecomputed(false);
+                setSavedNew(false);
               }}
               style={inputStyle}
             />
@@ -252,6 +295,20 @@ export default function CapacityHistoryEditScreen({
           >
             {saving ? 'Salvando...' : '💾 Salvar alterações'}
           </button>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <button
+              type="button"
+              onClick={handleSaveAsNew}
+              disabled={savingNew || !hasRecomputed}
+              title={hasRecomputed ? undefined : 'Clique em "Recalcular" primeiro — a configuração mudou desde o último cálculo'}
+              style={{ ...textButtonStyle, opacity: savingNew || !hasRecomputed ? 0.6 : 1 }}
+            >
+              {savingNew ? 'Salvando...' : savedNew ? 'Planejamento salvo ✓' : '💾 Salvar planejamento'}
+            </button>
+            <span style={{ fontSize: 11, color: 'var(--text-muted)', maxWidth: 220 }}>
+              Guarda este recálculo como um planejamento novo no histórico, sem substituir o atual.
+            </span>
+          </div>
         </section>
 
         {hasRecomputed ? (

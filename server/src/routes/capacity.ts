@@ -186,20 +186,51 @@ export function capacityRouter(store: JsonFileStore): Router {
 
   router.post('/team-capacity/:scopeId/history', async (req, res) => {
     const { scopeId } = req.params;
-    const startDate = typeof req.body?.startDate === 'string' ? req.body.startDate : '';
-    const endDate = typeof req.body?.endDate === 'string' ? req.body.endDate : '';
+    const body = req.body ?? {};
+    const startDate = typeof body.startDate === 'string' ? body.startDate : '';
+    const endDate = typeof body.endDate === 'string' ? body.endDate : '';
     if (!isIsoDate(startDate) || !isIsoDate(endDate) || endDate < startDate) {
       res.status(400).json({ error: 'Informe "startDate" e "endDate" (AAAA-MM-DD), com a data fim igual ou depois da data início.' });
       return;
     }
     // Opcionais — quem está calculando sabe o nome das sprints e o planejamento aberto, o servidor
     // não (só tem o `scopeId`, ids crus). Sem eles, a entrada fica só com o `scopeId` pra exibição.
-    const sprintNames = typeof req.body?.sprintNames === 'string' ? req.body.sprintNames : undefined;
-    const planId = typeof req.body?.planId === 'string' ? req.body.planId : undefined;
-    const planName = typeof req.body?.planName === 'string' ? req.body.planName : undefined;
+    const sprintNames = typeof body.sprintNames === 'string' ? body.sprintNames : undefined;
+    const planId = typeof body.planId === 'string' ? body.planId : undefined;
+    const planName = typeof body.planName === 'string' ? body.planName : undefined;
 
     try {
-      const { workingDays: _workingDays, ...snapshot } = await computeCapacityForScope(store, scopeId, startDate, endDate);
+      let snapshot: Omit<Awaited<ReturnType<typeof computeCapacityForScope>>, 'workingDays'>;
+      // Retrato completo (vindo da tela de editar um planejamento salvo, que recalcula com
+      // config/times próprios em vez da config/overrides ao vivo do `scopeId`) — grava como entrada
+      // nova sem recalcular ao vivo, senão perderia os ajustes feitos na edição.
+      if (body.config !== undefined || body.coding !== undefined || body.testing !== undefined) {
+        const config = parseCapacityConfigBody(body.config ?? {});
+        if (
+          !config ||
+          !body.coding ||
+          !body.testing ||
+          typeof body.testHoursSurplus !== 'number' ||
+          typeof body.testPointsConverted !== 'number' ||
+          typeof body.totalPoints !== 'number'
+        ) {
+          res.status(400).json({
+            error: 'Retrato completo inválido — informe config, coding, testing, testHoursSurplus, testPointsConverted e totalPoints.',
+          });
+          return;
+        }
+        snapshot = {
+          config,
+          coding: body.coding,
+          testing: body.testing,
+          testHoursSurplus: body.testHoursSurplus,
+          testPointsConverted: body.testPointsConverted,
+          totalPoints: body.totalPoints,
+        };
+      } else {
+        const { workingDays: _workingDays, ...computed } = await computeCapacityForScope(store, scopeId, startDate, endDate);
+        snapshot = computed;
+      }
       const entry = await appendCapacityHistoryEntry(store, { scopeId, startDate, endDate, ...snapshot, sprintNames, planId, planName });
       res.json(entry);
     } catch (err) {

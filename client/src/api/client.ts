@@ -5,6 +5,7 @@ import type {
   PlanningHistoryEntry,
   PlanningRecord,
   ProductBacklogItem,
+  RoleCapacity,
   SprintOption,
   TeamCapacityResponse,
 } from '../types.js';
@@ -159,7 +160,20 @@ export function saveCapacityHistoryEntry(
   scopeId: string,
   startDate: string,
   endDate: string,
-  context?: { sprintNames?: string; planId?: string; planName?: string },
+  context?: {
+    sprintNames?: string;
+    planId?: string;
+    planName?: string;
+    /** Retrato completo já calculado (ex.: vindo da tela de editar um planejamento salvo, com
+     * config/times próprios) — quando informado, o servidor grava esse retrato como entrada nova em
+     * vez de recalcular ao vivo a partir do `scopeId`. */
+    config?: CapacityConfig;
+    coding?: RoleCapacity;
+    testing?: RoleCapacity;
+    testHoursSurplus?: number;
+    testPointsConverted?: number;
+    totalPoints?: number;
+  },
 ): Promise<CapacityHistoryEntry> {
   return request<CapacityHistoryEntry>(`/team-capacity/${encodeURIComponent(scopeId)}/history`, {
     method: 'POST',
