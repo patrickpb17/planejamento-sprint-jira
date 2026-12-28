@@ -6,6 +6,8 @@ import {
   updatePlanningRecord,
   deletePlanningRecord,
 } from '../planning/planningRecordsStore.js';
+import { migrateScopeData } from '../planning/migrateScopeData.js';
+import { buildScopeId } from '../scopeId.js';
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -74,10 +76,18 @@ export function planningRecordsRouter(store: JsonFileStore): Router {
     }
 
     try {
+      const existing = (await readPlanningRecords(store))[req.params.id];
       const record = await updatePlanningRecord(store, req.params.id, patch);
       if (!record) {
         res.status(404).json({ error: 'Planejamento não encontrado.' });
         return;
+      }
+      // O scopeId (ids de sprint ordenados e unidos) muda junto com sprintIds — migra o que estava
+      // salvo pro escopo antigo (seleção, prioridade, capacidade...) pro novo, senão fica órfão.
+      if (existing && patch.sprintIds !== undefined) {
+        const oldScopeId = buildScopeId(existing.sprintIds);
+        const newScopeId = buildScopeId(patch.sprintIds);
+        await migrateScopeData(store, oldScopeId, newScopeId);
       }
       res.json(record);
     } catch (err) {

@@ -20,6 +20,7 @@ import {
   type PlanningHistoryEntry,
 } from '../planning/planningHistoryStore.js';
 import type { JsonFileStore } from '../storage/jsonFileStore.js';
+import { buildScopeId } from '../scopeId.js';
 
 function isValidHistoryEntry(value: unknown): value is Omit<PlanningHistoryEntry, 'scopeId' | 'confirmedAt'> {
   if (!value || typeof value !== 'object') return false;
@@ -84,13 +85,6 @@ async function syncPlanningHistoryWithSelection(
   if (upsert.length > 0 || remove.length > 0) {
     await syncPlanningHistory(store, scopeId, upsert, remove);
   }
-}
-
-/** Um conjunto de sprints combinado é identificado por essa chave (ids ordenados e unidos) — usada
- * pra salvar ordem de prioridade, seleção, horas/PF e pontos planejados daquele conjunto específico,
- * separado do que cada sprint individual tem quando vista sozinha. */
-function buildScopeId(sprintIds: string[]): string {
-  return [...sprintIds].sort().join('+');
 }
 
 function parseSprintIds(req: import('express').Request): string[] {

@@ -11,6 +11,13 @@ export function readProductBacklogExtras(store: JsonFileStore): Promise<ProductB
   return store.read(PRODUCT_BACKLOG_EXTRAS_FILE, {});
 }
 
+export function updateProductBacklogExtras(
+  store: JsonFileStore,
+  mutate: (state: ProductBacklogExtras) => ProductBacklogExtras,
+): Promise<ProductBacklogExtras> {
+  return store.update(PRODUCT_BACKLOG_EXTRAS_FILE, {}, mutate);
+}
+
 export function addProductBacklogExtra(store: JsonFileStore, scopeId: string, key: string): Promise<ProductBacklogExtras> {
   return store.update<ProductBacklogExtras>(PRODUCT_BACKLOG_EXTRAS_FILE, {}, (current) => {
     const existing = current[scopeId] ?? [];

@@ -22,6 +22,7 @@ import TeamCapacityScreen from './TeamCapacityScreen.js';
 import ProductBacklogColumn from './ProductBacklogColumn.js';
 import PlanningHistoryScreen from './PlanningHistoryScreen.js';
 import AddSprintScreen from './AddSprintScreen.js';
+import RemoveSprintScreen from './RemoveSprintScreen.js';
 
 type LoadState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'loaded' };
 
@@ -30,11 +31,13 @@ function selectedKeySet(items: BacklogItem[]): Set<string> {
 }
 
 const VIEW_PARAM = 'view';
-type BoardView = 'capacity' | 'planning-history' | 'add-sprint';
+type BoardView = 'capacity' | 'planning-history' | 'add-sprint' | 'remove-sprint';
 
 function readViewFromUrl(): BoardView | null {
   const value = new URLSearchParams(window.location.search).get(VIEW_PARAM);
-  return value === 'capacity' || value === 'planning-history' || value === 'add-sprint' ? value : null;
+  return value === 'capacity' || value === 'planning-history' || value === 'add-sprint' || value === 'remove-sprint'
+    ? value
+    : null;
 }
 
 /** Mantém a tela de Capacidade do Time (ou de Planejados) aberta na URL — assim um F5 enquanto ela
@@ -51,6 +54,7 @@ export default function BacklogBoard({
   plan,
   onChangeSprint,
   onAddSprints,
+  onRemoveSprints,
   onOpenSettings,
   theme,
   onToggleTheme,
@@ -58,11 +62,13 @@ export default function BacklogBoard({
   sprints: SprintOption[];
   /** Cadastro de planejamento que abriu este board (null se veio sem um, ex.: link antigo restaurado
    * só pelos ids de sprint) — quando presente, o nome vira o título principal (com a(s) sprint(s)
-   * logo abaixo) e libera o botão de adicionar mais uma sprint a ele. */
+   * logo abaixo) e libera os botões de adicionar/remover sprint dele. */
   plan: PlanningRecord | null;
   onChangeSprint: () => void;
   /** Adiciona sprint(s) ao cadastro aberto (`plan`) sem precisar criar um planejamento novo. */
   onAddSprints: (sprints: SprintOption[]) => Promise<void>;
+  /** Tira sprint(s) do cadastro aberto (`plan`), mantendo pelo menos uma. */
+  onRemoveSprints: (sprintIds: string[]) => Promise<void>;
   onOpenSettings: () => void;
   theme: Theme;
   onToggleTheme: () => void;
@@ -87,6 +93,7 @@ export default function BacklogBoard({
   const showCapacity = view === 'capacity';
   const showPlanningHistory = view === 'planning-history';
   const showAddSprint = view === 'add-sprint';
+  const showRemoveSprint = view === 'remove-sprint';
 
   const sprintIdsKey = sprints
     .map((s) => s.id)
@@ -556,6 +563,16 @@ export default function BacklogBoard({
                 ➕ Sprint
               </button>
             )}
+            {plan && sprints.length > 1 && (
+              <button
+                type="button"
+                onClick={() => setView('remove-sprint')}
+                title="Tira uma ou mais sprints deste planejamento, mantendo o cadastro"
+                style={textButtonStyle}
+              >
+                ➖ Sprint
+              </button>
+            )}
             <button type="button" onClick={load} style={textButtonStyle}>
               Atualizar
             </button>
@@ -732,6 +749,10 @@ export default function BacklogBoard({
 
       {showAddSprint && plan && (
         <AddSprintScreen currentSprintIds={sprints.map((s) => s.id)} onClose={() => setView(null)} onAdd={onAddSprints} />
+      )}
+
+      {showRemoveSprint && plan && (
+        <RemoveSprintScreen currentSprints={sprints} onClose={() => setView(null)} onRemove={onRemoveSprints} />
       )}
     </div>
   );

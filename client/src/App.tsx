@@ -134,6 +134,18 @@ export default function App() {
     writeSelectionToUrl(mergedIds, updated.id);
   }
 
+  /** Tira sprint(s) do cadastro já aberto (`activePlan`), mantendo pelo menos uma — o servidor migra
+   * o que estava salvo pro escopo antigo (seleção, ordem, horas/PF, pontos planejados) pro novo. */
+  async function removeSprintsFromActivePlan(sprintIdsToRemove: string[]) {
+    if (!activePlan) return;
+    const remainingIds = activePlan.sprintIds.filter((id) => !sprintIdsToRemove.includes(id));
+    if (remainingIds.length === 0) return;
+    const updated = await updatePlanningRecordSprintIds(activePlan.id, remainingIds);
+    setActivePlan(updated);
+    setSelectedSprints((current) => (current ?? []).filter((s) => !sprintIdsToRemove.includes(s.id)));
+    writeSelectionToUrl(remainingIds, updated.id);
+  }
+
   if (state.status === 'loading') {
     return <CenteredMessage text="Carregando..." />;
   }
@@ -185,6 +197,7 @@ export default function App() {
       plan={activePlan}
       onChangeSprint={clearSprints}
       onAddSprints={addSprintsToActivePlan}
+      onRemoveSprints={removeSprintsFromActivePlan}
       onOpenSettings={() => setShowSettings(true)}
       theme={theme}
       onToggleTheme={toggleTheme}
