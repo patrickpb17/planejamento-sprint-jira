@@ -390,6 +390,7 @@ export default function TeamCapacityScreen({
           onSaved={handleHistoryEntrySaved}
           onSavedAsNew={handleHistoryEntrySavedAsNew}
           onClose={() => setEditingHistoryEntry(null)}
+          onApplyPlannedPoints={hasScope && editingHistoryEntry.scopeId === scopeId ? onApplyPlannedPoints : undefined}
         />
       )}
     </div>

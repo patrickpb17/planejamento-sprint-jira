@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { previewTeamCapacity, updateCapacityHistoryEntry, saveCapacityHistoryEntry, ApiError } from '../api/client.js';
+import { previewTeamCapacity, updateCapacityHistoryEntry, saveCapacityHistoryEntry, savePlannedPoints, ApiError } from '../api/client.js';
 import { computeTeamCapacityTotals } from '../teamCapacity.js';
 import { formatPf } from '../format.js';
 import type { CapacityConfig, CapacityHistoryEntry, CapacityMember, TeamCapacityResponse } from '../types.js';
@@ -25,6 +25,7 @@ export default function CapacityHistoryEditScreen({
   onSaved,
   onSavedAsNew,
   onClose,
+  onApplyPlannedPoints,
 }: {
   entry: CapacityHistoryEntry;
   onSaved: (updated: CapacityHistoryEntry) => void;
@@ -32,6 +33,10 @@ export default function CapacityHistoryEditScreen({
    * `entry`) — permite editar e regerar sem perder o retrato original. */
   onSavedAsNew: (created: CapacityHistoryEntry) => void;
   onClose: () => void;
+  /** Presente só quando esta entrada é do mesmo escopo do planejamento aberto agora — aplica o
+   * total (atual ou recalculado) direto em "Pontos planejados" do backlog, sem precisar repetir o
+   * cálculo na tela principal de Capacidade do Time. */
+  onApplyPlannedPoints?: (points: number) => void;
 }) {
   const [config, setConfig] = useState<CapacityConfig>(entry.config);
   const [configText, setConfigText] = useState({
@@ -60,6 +65,8 @@ export default function CapacityHistoryEditScreen({
   const [savingNew, setSavingNew] = useState(false);
   const [savedNew, setSavedNew] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [applying, setApplying] = useState(false);
+  const [applyError, setApplyError] = useState<string | null>(null);
 
   function parseLocaleNumber(text: string): number | null {
     const parsed = Number(text.trim().replace(',', '.'));
@@ -155,6 +162,23 @@ export default function CapacityHistoryEditScreen({
       setError(err instanceof ApiError ? err.message : 'Erro ao salvar as alterações.');
     } finally {
       setSaving(false);
+    }
+  }
+
+  /** Aplica o total mostrado agora (o já salvo, ou o recalculado) em "Pontos planejados" do
+   * backlog — independente de "Salvar alterações"/"Salvar planejamento", que só gravam no
+   * histórico e nunca tocam nos pontos planejados. */
+  async function handleApplyPlannedPoints() {
+    if (!onApplyPlannedPoints) return;
+    setApplying(true);
+    setApplyError(null);
+    try {
+      await savePlannedPoints(entry.scopeId, capacity.totalPoints);
+      onApplyPlannedPoints(capacity.totalPoints);
+    } catch (err) {
+      setApplyError(err instanceof ApiError ? err.message : 'Erro ao aplicar os pontos planejados — tente novamente.');
+    } finally {
+      setApplying(false);
     }
   }
 
@@ -269,6 +293,7 @@ export default function CapacityHistoryEditScreen({
           </span>
         </section>
         {error && <p style={{ color: 'var(--status-critical)', fontSize: 13, margin: 0 }}>{error}</p>}
+        {applyError && <p style={{ color: 'var(--status-critical)', fontSize: 13, margin: 0 }}>{applyError}</p>}
 
         <CapacityBreakdownTable capacity={capacity} />
 
@@ -285,6 +310,11 @@ export default function CapacityHistoryEditScreen({
             <span className="tabular-nums" style={{ fontSize: 22, fontWeight: 700 }}>
               {formatPf(capacity.totalPoints)}
             </span>
+            {onApplyPlannedPoints && (
+              <button type="button" onClick={handleApplyPlannedPoints} disabled={applying} style={primaryButtonStyle(!applying)}>
+                {applying ? 'Aplicando...' : 'Aplicar aos Pontos Planejados'}
+              </button>
+            )}
           </div>
           <button
             type="button"
