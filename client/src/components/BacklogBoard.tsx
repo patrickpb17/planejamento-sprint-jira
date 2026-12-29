@@ -550,12 +550,13 @@ export default function BacklogBoard({
         onOpenSettings={onOpenSettings}
         right={
           <>
-            <button type="button" onClick={onChangeSprint} style={textButtonStyle}>
+            <button type="button" className="btn-ghost" onClick={onChangeSprint} style={textButtonStyle}>
               Trocar planejamento
             </button>
             {plan && (
               <button
                 type="button"
+                className="btn-ghost"
                 onClick={() => setView('add-sprint')}
                 title="Unifica mais uma sprint a este planejamento, sem precisar criar um cadastro novo"
                 style={textButtonStyle}
@@ -566,6 +567,7 @@ export default function BacklogBoard({
             {plan && sprints.length > 1 && (
               <button
                 type="button"
+                className="btn-ghost"
                 onClick={() => setView('remove-sprint')}
                 title="Tira uma ou mais sprints deste planejamento, mantendo o cadastro"
                 style={textButtonStyle}
@@ -573,13 +575,13 @@ export default function BacklogBoard({
                 ➖ Sprint
               </button>
             )}
-            <button type="button" onClick={load} style={textButtonStyle}>
+            <button type="button" className="btn-ghost" onClick={load} style={textButtonStyle}>
               Atualizar
             </button>
-            <button type="button" onClick={() => setView('capacity')} style={textButtonStyle}>
+            <button type="button" className="btn-ghost" onClick={() => setView('capacity')} style={textButtonStyle}>
               👥 Capacidade do Time
             </button>
-            <button type="button" onClick={() => setView('planning-history')} style={textButtonStyle}>
+            <button type="button" className="btn-ghost" onClick={() => setView('planning-history')} style={textButtonStyle}>
               ✅ Planejados
             </button>
             <button
@@ -598,11 +600,11 @@ export default function BacklogBoard({
       <div
         style={{
           display: 'flex',
-          gap: 16,
+          gap: 12,
           padding: '14px 24px',
           borderBottom: '1px solid var(--border)',
           flexWrap: 'wrap',
-          alignItems: 'flex-end',
+          alignItems: 'stretch',
         }}
       >
         <Kpi label="Total de stories" value={String(totals.totalStories)} />
@@ -632,21 +634,11 @@ export default function BacklogBoard({
           placeholder="definir"
         />
 
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 4,
-            padding: '6px 14px',
-            borderRadius: 10,
-            background: 'var(--surface-2)',
-            minWidth: 260,
-          }}
-        >
+        <div style={{ ...statCardStyle, minWidth: 260, border: '1px solid var(--series-impl)' }}>
           <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
             ✅ Plano da sprint (marcadas){hasPendingChanges ? ' · não confirmado' : ''}
           </span>
-          <span className="tabular-nums" style={{ fontSize: 16, fontWeight: 700 }}>
+          <span className="tabular-nums" style={{ fontSize: 22, fontWeight: 700, lineHeight: 1.2 }}>
             {totals.plan.count} stories · {formatPf(totals.plan.totalPf)} PF
           </span>
           {plannedPoints !== null && (
@@ -794,7 +786,7 @@ function LabeledInput({
   placeholder?: string;
 }) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+    <div style={statCardStyle}>
       <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{label}</span>
       <input
         className="tabular-nums"
@@ -809,12 +801,11 @@ function LabeledInput({
         }}
         style={{
           width: 90,
-          padding: '5px 8px',
-          borderRadius: 8,
-          border: '1px solid var(--baseline)',
-          background: 'var(--page-plane)',
+          padding: 0,
+          border: 'none',
+          background: 'transparent',
           color: 'var(--text-primary)',
-          fontSize: 14,
+          fontSize: 22,
           fontWeight: 700,
         }}
       />
@@ -940,15 +931,29 @@ function Column({
 
 function Kpi({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 140 }}>
+    <div style={statCardStyle}>
       <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{label}</span>
-      <span className="tabular-nums" style={{ fontSize: 16, fontWeight: 700 }}>
+      <span className="tabular-nums" style={{ fontSize: 22, fontWeight: 700, lineHeight: 1.2 }}>
         {value}
       </span>
       {hint && <span style={{ fontSize: 11, color: 'var(--status-warning)' }}>{hint}</span>}
     </div>
   );
 }
+
+/** Base visual comum a todo bloco da faixa de métricas (KPI, "Pontos planejados", "Plano da
+ * sprint") — mesma superfície/borda/raio em todos, pra lerem como um conjunto só de stat cards em
+ * vez de textos soltos lado a lado. */
+const statCardStyle: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 4,
+  minWidth: 140,
+  padding: '10px 16px',
+  borderRadius: 10,
+  background: 'var(--surface-2)',
+  border: '1px solid var(--border)',
+};
 
 function CenteredMessage({ text }: { text: string }) {
   return (
@@ -958,12 +963,13 @@ function CenteredMessage({ text }: { text: string }) {
   );
 }
 
+// Ação secundária — discreta de propósito, pra não competir com a ação primária da tela
+// (`confirmButtonStyle`). O contorno/fundo só aparece no hover, via classe ".btn-ghost" (precisa de
+// CSS de verdade, não dá pra fazer hover com style inline).
 const textButtonStyle: React.CSSProperties = {
   padding: '7px 12px',
   borderRadius: 8,
-  border: '1px solid var(--baseline)',
-  background: 'var(--surface-1)',
-  color: 'var(--text-primary)',
+  color: 'var(--text-secondary)',
   fontSize: 13,
   fontWeight: 600,
   cursor: 'pointer',
@@ -971,12 +977,12 @@ const textButtonStyle: React.CSSProperties = {
 
 function confirmButtonStyle(enabled: boolean): React.CSSProperties {
   return {
-    padding: '7px 12px',
+    padding: '8px 16px',
     borderRadius: 8,
     border: 'none',
     background: 'var(--series-impl)',
     color: '#fff',
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: 700,
     cursor: enabled ? 'pointer' : 'default',
     opacity: enabled ? 1 : 0.5,

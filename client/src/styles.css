@@ -104,3 +104,15 @@ body {
 .backlog-card.drag-over {
   border-color: var(--series-impl) !important;
 }
+
+/* Ação secundária da toolbar — discreta por padrão, só ganha contorno/fundo no hover. Mantém a
+ * ação primária da tela (azul, sólida) como a única coisa que chama atenção de cara. */
+.btn-ghost {
+  background: transparent;
+  border: 1px solid transparent;
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--border);
+}

@@ -31,10 +31,10 @@ export default function TopBar({
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         {right}
-        <button type="button" onClick={onToggleTheme} style={iconButtonStyle} title="Alternar tema">
+        <button type="button" className="btn-ghost" onClick={onToggleTheme} style={iconButtonStyle} title="Alternar tema">
           {theme === 'dark' ? '☀️' : '🌙'}
         </button>
-        <button type="button" onClick={onOpenSettings} style={textButtonStyle}>
+        <button type="button" className="btn-ghost" onClick={onOpenSettings} style={textButtonStyle}>
           Configurações
         </button>
       </div>
@@ -46,8 +46,6 @@ const iconButtonStyle: React.CSSProperties = {
   width: 32,
   height: 32,
   borderRadius: 8,
-  border: '1px solid var(--baseline)',
-  background: 'var(--surface-1)',
   cursor: 'pointer',
   fontSize: 14,
 };
@@ -55,9 +53,7 @@ const iconButtonStyle: React.CSSProperties = {
 const textButtonStyle: React.CSSProperties = {
   padding: '7px 12px',
   borderRadius: 8,
-  border: '1px solid var(--baseline)',
-  background: 'var(--surface-1)',
-  color: 'var(--text-primary)',
+  color: 'var(--text-secondary)',
   fontSize: 13,
   fontWeight: 600,
   cursor: 'pointer',
