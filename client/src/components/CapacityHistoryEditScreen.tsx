@@ -4,6 +4,7 @@ import { computeTeamCapacityTotals } from '../teamCapacity.js';
 import { formatPf } from '../format.js';
 import type { CapacityConfig, CapacityHistoryEntry, CapacityMember, TeamCapacityResponse } from '../types.js';
 import {
+  AbsenceWarningBanner,
   CapacityBreakdownTable,
   LabeledValue,
   RoleGrid,
@@ -56,6 +57,7 @@ export default function CapacityHistoryEditScreen({
     testHoursSurplus: entry.testHoursSurplus,
     testPointsConverted: entry.testPointsConverted,
     totalPoints: entry.totalPoints,
+    absenceWarnings: [],
   });
   const [hasRecomputed, setHasRecomputed] = useState(false);
   const [recomputing, setRecomputing] = useState(false);
@@ -240,6 +242,8 @@ export default function CapacityHistoryEditScreen({
           </span>
         </section>
         {error && <p style={{ color: 'var(--status-critical)', fontSize: 13, margin: 0 }}>{error}</p>}
+
+        {capacity.absenceWarnings.length > 0 && <AbsenceWarningBanner warnings={capacity.absenceWarnings} />}
 
         <CapacityBreakdownTable capacity={capacity} />
 

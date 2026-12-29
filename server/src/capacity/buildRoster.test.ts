@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { buildRoster } from './buildRoster.js';
+import { buildRoster, findAmbiguousAbsenceMatches } from './buildRoster.js';
 import { overrideKey } from './capacityOverridesStore.js';
 import type { IcsEvent } from '../ics/icsEvent.js';
 
@@ -59,5 +59,22 @@ describe('buildRoster', () => {
       const roster = buildRoster('testing', ['Tester'], tenDates, [], {});
       expect(roster[0]!.days).toEqual(Array(10).fill(true));
     });
+  });
+});
+
+describe('findAmbiguousAbsenceMatches', () => {
+  test('warns when a member name matches more than one distinct person in the calendar', () => {
+    const events: IcsEvent[] = [
+      { summary: '[Férias] Paulo Henrique Teixeira', start: '2027-01-11', end: '2027-01-27' },
+      { summary: '[Férias] Paulo Borges', start: '2027-02-01', end: '2027-02-10' },
+    ];
+    expect(findAmbiguousAbsenceMatches(['Paulo'], events)).toEqual([
+      { member: 'Paulo', matchedNames: ['Paulo Henrique Teixeira', 'Paulo Borges'] },
+    ]);
+  });
+
+  test('does not warn when the name matches only one person, or no one', () => {
+    const events: IcsEvent[] = [{ summary: '[Férias] Gustavo Junior Vieira', start: '2027-01-11', end: '2027-01-27' }];
+    expect(findAmbiguousAbsenceMatches(['Gustavo', 'Paulo'], events)).toEqual([]);
   });
 });

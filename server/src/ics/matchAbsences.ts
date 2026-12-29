@@ -40,3 +40,28 @@ export function memberAbsenceByDate(events: IcsEvent[], memberName: string, date
   const memberEvents = events.filter((event) => eventMatchesMember(event, memberName));
   return dates.map((date) => memberEvents.some((event) => dateWithinEvent(date, event)));
 }
+
+/** Tira o prefixo entre colchetes (ex.: "[Férias]", "[FOLGA]") do título do evento, sobrando só o
+ * nome da pessoa — ou o título inteiro, se não tiver colchetes. */
+function personNameFromSummary(summary: string): string {
+  return summary.replace(/^\s*\[[^\]]*\]\s*/, '').trim() || summary.trim();
+}
+
+/**
+ * Entre os eventos que batem com `memberName` (mesma regra de `eventMatchesMember`), devolve os
+ * nomes de pessoa DISTINTOS encontrados — ex.: membro "Paulo" batendo tanto com "[Férias] Paulo
+ * Henrique Teixeira" quanto com "[Férias] Paulo Borges" devolve as duas. Um nome cadastrado curto
+ * (só o primeiro nome) é propositalmente mais fácil de bater, mas também mais fácil de colidir com
+ * outra pessoa que caiu no mesmo calendário sincronizado — isso aqui serve pra avisar quando isso
+ * acontece, pra quem cadastrou decidir se quer um nome mais completo.
+ */
+export function distinctMatchingNames(events: IcsEvent[], memberName: string): string[] {
+  const matching = events.filter((event) => eventMatchesMember(event, memberName));
+  const byNormalized = new Map<string, string>();
+  for (const event of matching) {
+    const person = personNameFromSummary(event.summary);
+    const key = normalize(person);
+    if (!byNormalized.has(key)) byNormalized.set(key, person);
+  }
+  return [...byNormalized.values()];
+}

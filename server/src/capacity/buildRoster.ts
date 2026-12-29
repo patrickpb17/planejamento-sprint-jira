@@ -1,7 +1,26 @@
-import { memberAbsenceByDate } from '../ics/matchAbsences.js';
+import { distinctMatchingNames, memberAbsenceByDate } from '../ics/matchAbsences.js';
 import type { IcsEvent } from '../ics/icsEvent.js';
 import type { CapacityMember } from '../compute/teamCapacity.js';
 import { overrideKey } from './capacityOverridesStore.js';
+
+export interface AmbiguousAbsenceWarning {
+  member: string;
+  /** Nomes completos distintos, do calendário de ausências, que bateram com esse membro. */
+  matchedNames: string[];
+}
+
+/** Aponta cadastros (geralmente só o primeiro nome) que bateram com mais de uma pessoa diferente
+ * no calendário de ausências sincronizado — sinal de que o nome é curto demais pra identificar com
+ * segurança quem é quem, e a marcação automática de férias pode estar pegando a ausência de outra
+ * pessoa de mesmo nome. */
+export function findAmbiguousAbsenceMatches(members: string[], absenceEvents: IcsEvent[]): AmbiguousAbsenceWarning[] {
+  const warnings: AmbiguousAbsenceWarning[] = [];
+  for (const member of members) {
+    const matchedNames = distinctMatchingNames(absenceEvents, member);
+    if (matchedNames.length > 1) warnings.push({ member, matchedNames });
+  }
+  return warnings;
+}
 
 /**
  * Resolve, pra cada pessoa e cada dia, se ela está disponível: por padrão sim, a não ser que o

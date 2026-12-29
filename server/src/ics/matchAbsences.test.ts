@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { eventMatchesMember, memberAbsenceByDate } from './matchAbsences.js';
+import { distinctMatchingNames, eventMatchesMember, memberAbsenceByDate } from './matchAbsences.js';
 import type { IcsEvent } from './icsEvent.js';
 
 describe('eventMatchesMember', () => {
@@ -15,6 +15,34 @@ describe('eventMatchesMember', () => {
 
   test('does not match a different name that merely shares a substring', () => {
     expect(eventMatchesMember({ summary: '[Férias] Mariana Costa' }, 'Ana')).toBe(false);
+  });
+});
+
+describe('distinctMatchingNames', () => {
+  test('returns the one full name behind a first-name match', () => {
+    const events: IcsEvent[] = [{ summary: '[Férias] Paulo Henrique Teixeira', start: '2027-01-11', end: '2027-01-27' }];
+    expect(distinctMatchingNames(events, 'Paulo')).toEqual(['Paulo Henrique Teixeira']);
+  });
+
+  test('returns every distinct person a short name collides with', () => {
+    const events: IcsEvent[] = [
+      { summary: '[Férias] Paulo Henrique Teixeira', start: '2027-01-11', end: '2027-01-27' },
+      { summary: '[Férias] Paulo Borges', start: '2027-02-01', end: '2027-02-10' },
+    ];
+    expect(distinctMatchingNames(events, 'Paulo')).toEqual(['Paulo Henrique Teixeira', 'Paulo Borges']);
+  });
+
+  test('does not duplicate repeated events for the same person (e.g. more than one leave period)', () => {
+    const events: IcsEvent[] = [
+      { summary: '[Férias] Gustavo Junior Vieira', start: '2026-12-21', end: '2027-01-06' },
+      { summary: '[FÉRIAS] Gustavo Junior Vieira', start: '2027-02-01', end: '2027-02-08' },
+    ];
+    expect(distinctMatchingNames(events, 'Gustavo')).toEqual(['Gustavo Junior Vieira']);
+  });
+
+  test('returns an empty list when nothing matches', () => {
+    const events: IcsEvent[] = [{ summary: '[Férias] Mariana Costa', start: '2027-01-01', end: '2027-01-10' }];
+    expect(distinctMatchingNames(events, 'Paulo')).toEqual([]);
   });
 });
 

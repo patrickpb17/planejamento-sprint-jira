@@ -9,7 +9,7 @@ import {
   updateCapacityHistoryEntry,
   type CapacityHistoryEntryPatch,
 } from '../capacity/teamCapacityHistoryStore.js';
-import { buildRoster } from '../capacity/buildRoster.js';
+import { buildRoster, findAmbiguousAbsenceMatches } from '../capacity/buildRoster.js';
 import { workingDaysInRange } from '../compute/workingDays.js';
 import { computeTeamCapacity } from '../compute/teamCapacity.js';
 import type { JsonFileStore } from '../storage/jsonFileStore.js';
@@ -147,7 +147,10 @@ export function capacityRouter(store: JsonFileStore): Router {
     }
 
     try {
-      res.json(await computeCapacityForScope(store, scopeId, startDate, endDate));
+      const result = await computeCapacityForScope(store, scopeId, startDate, endDate);
+      const absenceEvents = await readAbsenceSnapshot(store);
+      const members = [...new Set([...result.config.codingMembers, ...result.config.testingMembers])];
+      res.json({ ...result, absenceWarnings: findAmbiguousAbsenceMatches(members, absenceEvents) });
     } catch (err) {
       res.status(502).json({ error: err instanceof Error ? err.message : 'Erro ao calcular a capacidade do time.' });
     }
@@ -168,7 +171,10 @@ export function capacityRouter(store: JsonFileStore): Router {
     }
 
     try {
-      res.json(await computeCapacityPreview(store, config, config.codingMembers, config.testingMembers, startDate, endDate));
+      const result = await computeCapacityPreview(store, config, config.codingMembers, config.testingMembers, startDate, endDate);
+      const absenceEvents = await readAbsenceSnapshot(store);
+      const members = [...new Set([...config.codingMembers, ...config.testingMembers])];
+      res.json({ ...result, absenceWarnings: findAmbiguousAbsenceMatches(members, absenceEvents) });
     } catch (err) {
       res.status(502).json({ error: err instanceof Error ? err.message : 'Erro ao calcular a prévia de capacidade.' });
     }

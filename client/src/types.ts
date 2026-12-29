@@ -118,6 +118,14 @@ export interface RoleCapacity {
   members: CapacityMember[];
 }
 
+/** Um nome cadastrado (geralmente só o primeiro nome) que bateu com mais de uma pessoa diferente
+ * no calendário de ausências sincronizado — sinal de que a marcação automática de férias pode
+ * estar pegando a ausência de outra pessoa de mesmo nome. */
+export interface AbsenceAmbiguityWarning {
+  member: string;
+  matchedNames: string[];
+}
+
 export interface TeamCapacityResponse {
   workingDays: string[];
   config: CapacityConfig;
@@ -126,6 +134,7 @@ export interface TeamCapacityResponse {
   testHoursSurplus: number;
   testPointsConverted: number;
   totalPoints: number;
+  absenceWarnings: AbsenceAmbiguityWarning[];
 }
 
 /** Cadastro nomeado de "quais sprints eu uso pra planejar" — pra reabrir o mesmo conjunto depois

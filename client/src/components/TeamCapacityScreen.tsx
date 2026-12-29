@@ -13,7 +13,15 @@ import {
 } from '../api/client.js';
 import { computeTeamCapacityTotals } from '../teamCapacity.js';
 import { formatPf, formatDateBr } from '../format.js';
-import type { CapacityConfig, CapacityHistoryEntry, CapacityMember, PlanningRecord, SprintOption, TeamCapacityResponse } from '../types.js';
+import type {
+  AbsenceAmbiguityWarning,
+  CapacityConfig,
+  CapacityHistoryEntry,
+  CapacityMember,
+  PlanningRecord,
+  SprintOption,
+  TeamCapacityResponse,
+} from '../types.js';
 import CapacityHistoryEditScreen from './CapacityHistoryEditScreen.js';
 
 type LoadState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'loaded' };
@@ -330,6 +338,8 @@ export default function TeamCapacityScreen({
 
               {capacity && (
                 <>
+                  {capacity.absenceWarnings.length > 0 && <AbsenceWarningBanner warnings={capacity.absenceWarnings} />}
+
                   <CapacityBreakdownTable capacity={capacity} />
 
                   <section style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -551,6 +561,34 @@ export function LabeledValue({ label, hint, value }: { label: string; hint?: str
       <span className="tabular-nums" style={{ fontSize: 16, fontWeight: 700 }}>
         {value}
       </span>
+    </div>
+  );
+}
+
+/** Avisa quando um nome cadastrado (normalmente só o primeiro nome) bateu com mais de uma pessoa
+ * diferente no calendário de ausências sincronizado — a marcação automática de férias/folga pode
+ * estar pegando a ausência de outra pessoa de mesmo nome. Renomear pra algo mais completo (ex.:
+ * "Paulo Henrique" em vez de só "Paulo") resolve, já que a regra exige todas as palavras do nome. */
+export function AbsenceWarningBanner({ warnings }: { warnings: AbsenceAmbiguityWarning[] }) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 6,
+        padding: '10px 16px',
+        borderRadius: 10,
+        border: '1px solid var(--status-warning)',
+        background: 'var(--surface-2)',
+      }}
+    >
+      {warnings.map((warning) => (
+        <span key={warning.member} style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+          ⚠️ <strong>{warning.member}</strong> bate com mais de uma pessoa no calendário de ausências sincronizado —{' '}
+          {warning.matchedNames.join(', ')}. A marcação automática de férias/folga pode estar errada; cadastre um nome mais
+          completo pra diferenciar.
+        </span>
+      ))}
     </div>
   );
 }
