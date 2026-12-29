@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { previewTeamCapacity, updateCapacityHistoryEntry, saveCapacityHistoryEntry, savePlannedPoints, ApiError } from '../api/client.js';
+import { previewTeamCapacity, updateCapacityHistoryEntry, savePlannedPoints, ApiError } from '../api/client.js';
 import { computeTeamCapacityTotals } from '../teamCapacity.js';
 import { formatPf } from '../format.js';
 import type { CapacityConfig, CapacityHistoryEntry, CapacityMember, TeamCapacityResponse } from '../types.js';
@@ -18,24 +18,22 @@ import {
  * Edita um planejamento já salvo no histórico com as mesmas opções de quando se cadastra uma
  * capacidade (config, times, período) — não só período/total, que era tudo que dava pra corrigir
  * antes. Recalcula do zero ao clicar "Recalcular" (a grade de dias de quando foi salvo se perde;
- * ajuste manualmente de novo se precisar) e só grava no histórico ao clicar "Salvar".
+ * ajuste manualmente de novo se precisar). "Salvar alterações" sempre corrige esta mesma entrada
+ * (nunca cria uma linha nova no histórico) e, se for do mesmo planejamento aberto agora, também
+ * aplica o total em "Pontos planejados" — tudo num clique só.
  */
 export default function CapacityHistoryEditScreen({
   entry,
   onSaved,
-  onSavedAsNew,
   onClose,
   onApplyPlannedPoints,
 }: {
   entry: CapacityHistoryEntry;
   onSaved: (updated: CapacityHistoryEntry) => void;
-  /** Chamado ao gravar o recálculo como um planejamento novo no histórico (em vez de substituir
-   * `entry`) — permite editar e regerar sem perder o retrato original. */
-  onSavedAsNew: (created: CapacityHistoryEntry) => void;
   onClose: () => void;
-  /** Presente só quando esta entrada é do mesmo escopo do planejamento aberto agora — aplica o
-   * total (atual ou recalculado) direto em "Pontos planejados" do backlog, sem precisar repetir o
-   * cálculo na tela principal de Capacidade do Time. */
+  /** Presente só quando esta entrada é do mesmo escopo do planejamento aberto agora — faz
+   * "Salvar alterações" também aplicar o total (atual ou recalculado) direto em "Pontos
+   * planejados" do backlog, sem precisar de um segundo clique numa tela à parte. */
   onApplyPlannedPoints?: (points: number) => void;
 }) {
   const [config, setConfig] = useState<CapacityConfig>(entry.config);
@@ -62,11 +60,7 @@ export default function CapacityHistoryEditScreen({
   const [hasRecomputed, setHasRecomputed] = useState(false);
   const [recomputing, setRecomputing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [savingNew, setSavingNew] = useState(false);
-  const [savedNew, setSavedNew] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [applying, setApplying] = useState(false);
-  const [applyError, setApplyError] = useState<string | null>(null);
 
   function parseLocaleNumber(text: string): number | null {
     const parsed = Number(text.trim().replace(',', '.'));
@@ -81,7 +75,6 @@ export default function CapacityHistoryEditScreen({
     }
     setConfig((c) => ({ ...c, [configField]: divideBy100 ? parsed / 100 : parsed }));
     setHasRecomputed(false);
-    setSavedNew(false);
   }
 
   function addMember(role: 'codingMembers' | 'testingMembers', name: string) {
@@ -89,13 +82,11 @@ export default function CapacityHistoryEditScreen({
     if (!trimmed || config[role].includes(trimmed)) return;
     setConfig((c) => ({ ...c, [role]: [...c[role], trimmed] }));
     setHasRecomputed(false);
-    setSavedNew(false);
   }
 
   function removeMember(role: 'codingMembers' | 'testingMembers', name: string) {
     setConfig((c) => ({ ...c, [role]: c[role].filter((m) => m !== name) }));
     setHasRecomputed(false);
-    setSavedNew(false);
   }
 
   async function handleRecompute() {
@@ -105,7 +96,6 @@ export default function CapacityHistoryEditScreen({
     }
     setRecomputing(true);
     setError(null);
-    setSavedNew(false);
     try {
       const result = await previewTeamCapacity(config, startDate, endDate);
       setCapacity(result);
@@ -139,6 +129,9 @@ export default function CapacityHistoryEditScreen({
     });
   }
 
+  /** Sempre corrige esta mesma entrada (nunca cria uma outra) e, quando o escopo bate com o
+   * planejamento aberto agora, também aplica o total em "Pontos planejados" — num só clique, sem
+   * precisar de uma ação à parte pra cada coisa. */
   async function handleSave() {
     if (!startDate || !endDate || endDate < startDate) {
       setError('Informe uma data de início e uma data fim (igual ou depois do início).');
@@ -157,59 +150,15 @@ export default function CapacityHistoryEditScreen({
         testPointsConverted: capacity.testPointsConverted,
         totalPoints: capacity.totalPoints,
       });
+      if (onApplyPlannedPoints) {
+        await savePlannedPoints(entry.scopeId, capacity.totalPoints);
+        onApplyPlannedPoints(capacity.totalPoints);
+      }
       onSaved(updated);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao salvar as alterações.');
     } finally {
       setSaving(false);
-    }
-  }
-
-  /** Aplica o total mostrado agora (o já salvo, ou o recalculado) em "Pontos planejados" do
-   * backlog — independente de "Salvar alterações"/"Salvar planejamento", que só gravam no
-   * histórico e nunca tocam nos pontos planejados. */
-  async function handleApplyPlannedPoints() {
-    if (!onApplyPlannedPoints) return;
-    setApplying(true);
-    setApplyError(null);
-    try {
-      await savePlannedPoints(entry.scopeId, capacity.totalPoints);
-      onApplyPlannedPoints(capacity.totalPoints);
-    } catch (err) {
-      setApplyError(err instanceof ApiError ? err.message : 'Erro ao aplicar os pontos planejados — tente novamente.');
-    } finally {
-      setApplying(false);
-    }
-  }
-
-  /** Independente de "Salvar alterações" — grava o recálculo como um planejamento novo no
-   * histórico, mantendo `entry` intacto, pra dar pra editar e regerar sem perder o retrato original. */
-  async function handleSaveAsNew() {
-    if (!startDate || !endDate || endDate < startDate) {
-      setError('Informe uma data de início e uma data fim (igual ou depois do início).');
-      return;
-    }
-    setSavingNew(true);
-    setError(null);
-    setSavedNew(false);
-    try {
-      const created = await saveCapacityHistoryEntry(entry.scopeId, startDate, endDate, {
-        sprintNames: entry.sprintNames,
-        planId: entry.planId,
-        planName: entry.planName,
-        config,
-        coding: capacity.coding,
-        testing: capacity.testing,
-        testHoursSurplus: capacity.testHoursSurplus,
-        testPointsConverted: capacity.testPointsConverted,
-        totalPoints: capacity.totalPoints,
-      });
-      onSavedAsNew(created);
-      setSavedNew(true);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Erro ao salvar o planejamento.');
-    } finally {
-      setSavingNew(false);
     }
   }
 
@@ -267,7 +216,6 @@ export default function CapacityHistoryEditScreen({
               onChange={(e) => {
                 setStartDate(e.target.value);
                 setHasRecomputed(false);
-                setSavedNew(false);
               }}
               style={inputStyle}
             />
@@ -280,7 +228,6 @@ export default function CapacityHistoryEditScreen({
               onChange={(e) => {
                 setEndDate(e.target.value);
                 setHasRecomputed(false);
-                setSavedNew(false);
               }}
               style={inputStyle}
             />
@@ -293,7 +240,6 @@ export default function CapacityHistoryEditScreen({
           </span>
         </section>
         {error && <p style={{ color: 'var(--status-critical)', fontSize: 13, margin: 0 }}>{error}</p>}
-        {applyError && <p style={{ color: 'var(--status-critical)', fontSize: 13, margin: 0 }}>{applyError}</p>}
 
         <CapacityBreakdownTable capacity={capacity} />
 
@@ -310,33 +256,21 @@ export default function CapacityHistoryEditScreen({
             <span className="tabular-nums" style={{ fontSize: 22, fontWeight: 700 }}>
               {formatPf(capacity.totalPoints)}
             </span>
-            {onApplyPlannedPoints && (
-              <button type="button" onClick={handleApplyPlannedPoints} disabled={applying} style={primaryButtonStyle(!applying)}>
-                {applying ? 'Aplicando...' : 'Aplicar aos Pontos Planejados'}
-              </button>
-            )}
           </div>
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={saving || !hasRecomputed}
-            title={hasRecomputed ? undefined : 'Clique em "Recalcular" primeiro — a configuração mudou desde o último cálculo'}
-            style={primaryButtonStyle(!saving && hasRecomputed)}
-          >
-            {saving ? 'Salvando...' : '💾 Salvar alterações'}
-          </button>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <button
               type="button"
-              onClick={handleSaveAsNew}
-              disabled={savingNew || !hasRecomputed}
+              onClick={handleSave}
+              disabled={saving || !hasRecomputed}
               title={hasRecomputed ? undefined : 'Clique em "Recalcular" primeiro — a configuração mudou desde o último cálculo'}
-              style={{ ...textButtonStyle, opacity: savingNew || !hasRecomputed ? 0.6 : 1 }}
+              style={primaryButtonStyle(!saving && hasRecomputed)}
             >
-              {savingNew ? 'Salvando...' : savedNew ? 'Planejamento salvo ✓' : '💾 Salvar planejamento'}
+              {saving ? 'Salvando...' : '💾 Salvar alterações'}
             </button>
-            <span style={{ fontSize: 11, color: 'var(--text-muted)', maxWidth: 220 }}>
-              Guarda este recálculo como um planejamento novo no histórico, sem substituir o atual.
+            <span style={{ fontSize: 11, color: 'var(--text-muted)', maxWidth: 260 }}>
+              {onApplyPlannedPoints
+                ? 'Atualiza este planejamento no histórico (mesma linha, data renovada) e já aplica o total em "Pontos planejados".'
+                : 'Atualiza este planejamento no histórico — mesma linha, só a data muda.'}
             </span>
           </div>
         </section>

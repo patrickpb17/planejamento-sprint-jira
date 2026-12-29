@@ -45,7 +45,9 @@ export type CapacityHistoryEntryPatch = Partial<Omit<CapacityHistoryEntry, 'id' 
 
 /** Corrige um planejamento já salvo — tanto uma correção pontual (só período ou total) quanto a
  * edição completa (config, time e grade recalculados do zero, mesmas opções de quando se cadastra
- * uma capacidade). Os campos não informados ficam como estavam. */
+ * uma capacidade). Os campos não informados ficam como estavam. Sempre atualiza esta mesma entrada
+ * (nunca cria uma nova) e renova `savedAt` pra refletir quando foi a última alteração — senão a
+ * data mostrada fica congelada na criação e parece que a edição não salvou nada. */
 export async function updateCapacityHistoryEntry(
   store: JsonFileStore,
   id: string,
@@ -55,7 +57,7 @@ export async function updateCapacityHistoryEntry(
   await store.update<CapacityHistory>(CAPACITY_HISTORY_FILE, [], (current) =>
     current.map((entry) => {
       if (entry.id !== id) return entry;
-      updated = { ...entry, ...patch };
+      updated = { ...entry, ...patch, savedAt: new Date().toISOString() };
       return updated;
     }),
   );
