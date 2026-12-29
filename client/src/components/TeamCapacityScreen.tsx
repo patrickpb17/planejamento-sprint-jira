@@ -316,11 +316,11 @@ export default function TeamCapacityScreen({
               <section style={{ display: 'flex', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13, color: 'var(--text-secondary)' }}>
                   Data de início
-                  <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} style={inputStyle} />
+                  <input type="date" className="field-input" value={startDate} onChange={(e) => setStartDate(e.target.value)} style={inputStyle} />
                 </label>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13, color: 'var(--text-secondary)' }}>
                   Data fim
-                  <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} style={inputStyle} />
+                  <input type="date" className="field-input" value={endDate} onChange={(e) => setEndDate(e.target.value)} style={inputStyle} />
                 </label>
                 <button type="button" onClick={handleCompute} disabled={computing} style={primaryButtonStyle(!computing)}>
                   {computing ? 'Calculando...' : 'Calcular capacidade'}
@@ -672,6 +672,7 @@ export function MemberListEditor({
       >
         <input
           type="text"
+          className="field-input"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder="Nome da pessoa"
@@ -702,7 +703,7 @@ export function LabeledInput({
     <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13, color: 'var(--text-secondary)' }} title={hint}>
       {label}
       <input
-        className="tabular-nums"
+        className="tabular-nums field-input"
         type="text"
         inputMode="decimal"
         value={value}

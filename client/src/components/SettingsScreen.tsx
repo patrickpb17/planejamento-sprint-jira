@@ -86,7 +86,7 @@ export default function SettingsScreen({
         </div>
 
         <Field label="Vertical">
-          <select autoFocus value={vertical} onChange={(e) => setVertical(e.target.value)} style={inputStyle}>
+          <select autoFocus className="field-input" value={vertical} onChange={(e) => setVertical(e.target.value)} style={inputStyle}>
             <option value="" disabled>
               Selecione...
             </option>
@@ -100,6 +100,7 @@ export default function SettingsScreen({
 
         <Field label="Usuário do Jira">
           <input
+            className="field-input"
             value={jiraUsername}
             onChange={(e) => setJiraUsername(e.target.value)}
             placeholder="seu.usuario"
@@ -111,6 +112,7 @@ export default function SettingsScreen({
         <Field label="Senha do Jira">
           <input
             type="password"
+            className="field-input"
             value={jiraPassword}
             onChange={(e) => setJiraPassword(e.target.value)}
             placeholder={passwordAlreadySet ? 'Deixe em branco para manter a atual' : ''}

@@ -653,74 +653,78 @@ export default function BacklogBoard({
           error={productBacklogError}
           scopeKeys={scopeKeys}
         />
-        <Column
-          column="backlog-legislacao"
-          title="⚖️ Sprint Backlog Exigência Legal"
-          subtitle='Ordenadas pelo prazo mais próximo primeiro — clique em "✅ Planejar" no card, arraste, ou marque vários e confirme'
-          items={columns['backlog-legislacao']}
-          pendingKeys={pendingKeys}
-          showSprintTag={showSprintTag}
-          draggedKeyRef={draggedKeyRef}
-          dragOverKey={dragOverKey}
-          setDragOverKey={setDragOverKey}
-          onDrop={handleDrop}
-          onTogglePending={handleTogglePending}
-          onToggleAllPending={handleToggleAllPending}
-          onEditStoryPoints={handleEditStoryPoints}
-          onMoveSelection={handleMoveSelection}
-          onRemoveFromScope={handleRemoveFromScope}
-        />
-        <Column
-          column="backlog-melhoria"
-          title="🔧 Sprint Backlog Melhoria"
-          subtitle='Arraste pra reordenar, clique em "✅ Planejar" no card, ou marque vários e confirme'
-          items={columns['backlog-melhoria']}
-          pendingKeys={pendingKeys}
-          showSprintTag={showSprintTag}
-          draggedKeyRef={draggedKeyRef}
-          dragOverKey={dragOverKey}
-          setDragOverKey={setDragOverKey}
-          onDrop={handleDrop}
-          onTogglePending={handleTogglePending}
-          onToggleAllPending={handleToggleAllPending}
-          onEditStoryPoints={handleEditStoryPoints}
-          onMoveSelection={handleMoveSelection}
-          onRemoveFromScope={handleRemoveFromScope}
-        />
-        <Column
-          column="planejado-legislacao"
-          title="✅ Exigência Legal Planejado"
-          subtitle='Ordenadas pelo prazo mais próximo primeiro — clique em "↩️ Voltar pro Backlog" no card, arraste, ou desmarque e confirme'
-          items={columns['planejado-legislacao']}
-          pendingKeys={pendingKeys}
-          showSprintTag={showSprintTag}
-          draggedKeyRef={draggedKeyRef}
-          dragOverKey={dragOverKey}
-          setDragOverKey={setDragOverKey}
-          onDrop={handleDrop}
-          onTogglePending={handleTogglePending}
-          onToggleAllPending={handleToggleAllPending}
-          onEditStoryPoints={handleEditStoryPoints}
-          onMoveSelection={handleMoveSelection}
-          onRemoveFromScope={handleRemoveFromScope}
-        />
-        <Column
-          column="planejado-melhoria"
-          title="✅ Melhoria Planejado"
-          subtitle='Arraste pra reordenar, clique em "↩️ Voltar pro Backlog" no card, ou desmarque e confirme'
-          items={columns['planejado-melhoria']}
-          pendingKeys={pendingKeys}
-          showSprintTag={showSprintTag}
-          draggedKeyRef={draggedKeyRef}
-          dragOverKey={dragOverKey}
-          setDragOverKey={setDragOverKey}
-          onDrop={handleDrop}
-          onTogglePending={handleTogglePending}
-          onToggleAllPending={handleToggleAllPending}
-          onEditStoryPoints={handleEditStoryPoints}
-          onMoveSelection={handleMoveSelection}
-          onRemoveFromScope={handleRemoveFromScope}
-        />
+        <CategorySection icon="⚖️" name="Exigência Legal" accent="var(--cat-legal)">
+          <Column
+            column="backlog-legislacao"
+            title="Backlog"
+            subtitle='Ordenadas pelo prazo mais próximo primeiro — clique em "✅ Planejar" no card, arraste, ou marque vários e confirme'
+            items={columns['backlog-legislacao']}
+            pendingKeys={pendingKeys}
+            showSprintTag={showSprintTag}
+            draggedKeyRef={draggedKeyRef}
+            dragOverKey={dragOverKey}
+            setDragOverKey={setDragOverKey}
+            onDrop={handleDrop}
+            onTogglePending={handleTogglePending}
+            onToggleAllPending={handleToggleAllPending}
+            onEditStoryPoints={handleEditStoryPoints}
+            onMoveSelection={handleMoveSelection}
+            onRemoveFromScope={handleRemoveFromScope}
+          />
+          <Column
+            column="planejado-legislacao"
+            title="Planejado"
+            subtitle='Ordenadas pelo prazo mais próximo primeiro — clique em "↩️ Voltar pro Backlog" no card, arraste, ou desmarque e confirme'
+            items={columns['planejado-legislacao']}
+            pendingKeys={pendingKeys}
+            showSprintTag={showSprintTag}
+            draggedKeyRef={draggedKeyRef}
+            dragOverKey={dragOverKey}
+            setDragOverKey={setDragOverKey}
+            onDrop={handleDrop}
+            onTogglePending={handleTogglePending}
+            onToggleAllPending={handleToggleAllPending}
+            onEditStoryPoints={handleEditStoryPoints}
+            onMoveSelection={handleMoveSelection}
+            onRemoveFromScope={handleRemoveFromScope}
+          />
+        </CategorySection>
+        <CategorySection icon="🔧" name="Melhoria" accent="var(--cat-melhoria)">
+          <Column
+            column="backlog-melhoria"
+            title="Backlog"
+            subtitle='Arraste pra reordenar, clique em "✅ Planejar" no card, ou marque vários e confirme'
+            items={columns['backlog-melhoria']}
+            pendingKeys={pendingKeys}
+            showSprintTag={showSprintTag}
+            draggedKeyRef={draggedKeyRef}
+            dragOverKey={dragOverKey}
+            setDragOverKey={setDragOverKey}
+            onDrop={handleDrop}
+            onTogglePending={handleTogglePending}
+            onToggleAllPending={handleToggleAllPending}
+            onEditStoryPoints={handleEditStoryPoints}
+            onMoveSelection={handleMoveSelection}
+            onRemoveFromScope={handleRemoveFromScope}
+          />
+          <Column
+            column="planejado-melhoria"
+            title="Planejado"
+            subtitle='Arraste pra reordenar, clique em "↩️ Voltar pro Backlog" no card, ou desmarque e confirme'
+            items={columns['planejado-melhoria']}
+            pendingKeys={pendingKeys}
+            showSprintTag={showSprintTag}
+            draggedKeyRef={draggedKeyRef}
+            dragOverKey={dragOverKey}
+            setDragOverKey={setDragOverKey}
+            onDrop={handleDrop}
+            onTogglePending={handleTogglePending}
+            onToggleAllPending={handleToggleAllPending}
+            onEditStoryPoints={handleEditStoryPoints}
+            onMoveSelection={handleMoveSelection}
+            onRemoveFromScope={handleRemoveFromScope}
+          />
+        </CategorySection>
       </div>
 
       {showCapacity && scopeId && (
@@ -755,7 +759,7 @@ function PlannedProgress({ selectedPf, plannedPoints, diff }: { selectedPf: numb
   const over = diff > 0;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <div style={{ height: 6, borderRadius: 999, background: 'var(--baseline)', overflow: 'hidden' }}>
+      <div style={{ height: 8, borderRadius: 999, background: 'var(--baseline)', overflow: 'hidden' }}>
         <div
           style={{
             height: '100%',
@@ -809,6 +813,23 @@ function LabeledInput({
           fontWeight: 700,
         }}
       />
+    </div>
+  );
+}
+
+/** Agrupa o par Backlog+Planejado de uma categoria (Exigência Legal ou Melhoria) empilhado numa só
+ * coluna, em vez de cada um ser uma coluna horizontal própria — eram 4 colunas largas lado a lado
+ * (+ a do Backlog do Produto), estourando a largura da tela; empilhando, viram 2, e ainda dá pra
+ * comparar Backlog e Planejado da mesma categoria sem perder a visão de conjunto. */
+function CategorySection({ icon, name, accent, children }: { icon: string; name: string; accent: string; children: React.ReactNode }) {
+  return (
+    <div style={{ flex: 1, minWidth: 320, display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <h2 style={{ fontSize: 14, margin: 0, color: accent, display: 'flex', alignItems: 'center', gap: 6 }}>
+        <span aria-hidden>{icon}</span> {name}
+      </h2>
+      <div className="category-section" style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 16, minHeight: 0 }}>
+        {children}
+      </div>
     </div>
   );
 }

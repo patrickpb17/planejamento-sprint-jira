@@ -9,6 +9,13 @@ const STATUS_CATEGORY_COLOR: Record<string, string> = {
   Concluído: 'var(--status-good)',
 };
 
+/** Mesma cor usada pra agrupar as colunas (`--cat-legal`/`--cat-melhoria`) — repetida aqui como uma
+ * faixa na lateral do card, pra dar pra reconhecer a categoria mesmo sem ler o texto. */
+const GROUP_ACCENT_COLOR: Record<BacklogItem['group'], string> = {
+  legislacao: 'var(--cat-legal)',
+  melhoria: 'var(--cat-melhoria)',
+};
+
 export default function BacklogCard({
   item,
   rank,
@@ -86,6 +93,7 @@ export default function BacklogCard({
         padding: 14,
         borderRadius: 10,
         border: checked ? '1px solid var(--series-impl)' : '1px solid var(--baseline)',
+        borderLeft: `4px solid ${GROUP_ACCENT_COLOR[item.group]}`,
         background: 'var(--surface-1)',
       }}
     >
@@ -172,8 +180,8 @@ export default function BacklogCard({
                 fontSize: 11,
                 padding: '2px 7px',
                 borderRadius: 999,
-                background: 'var(--surface-2)',
-                color: 'var(--text-secondary)',
+                border: '1px solid var(--border)',
+                color: 'var(--text-muted)',
               }}
             >
               {label}

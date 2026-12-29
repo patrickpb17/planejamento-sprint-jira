@@ -95,6 +95,9 @@ body {
 
 .backlog-card {
   cursor: grab;
+  /* Sombra bem sutil só pra descolar o card do fundo da coluna — sem isso, com a mesma superfície
+   * clara dos dois lados, o card só se distinguia pela borda de 1px. */
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 1px 1px rgba(0, 0, 0, 0.04);
 }
 
 .backlog-card.dragging {
@@ -115,4 +118,21 @@ body {
 .btn-ghost:hover:not(:disabled) {
   background: var(--surface-2);
   border-color: var(--border);
+}
+
+/* Foco consistente pros campos de formulário (Capacidade do Time, Configurações) — hoje dependiam
+ * só do anel azul padrão do navegador, que não combina com o resto da UI (cantos retos, cor fixa).
+ * ":focus-within" cobre também o <label> que envolve o <input> (ex.: os campos de data). */
+.field-input:focus,
+.field-input:focus-within {
+  outline: none;
+  border-color: var(--series-impl) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--series-impl) 20%, transparent);
+}
+
+/* Separa visualmente o Backlog do Planejado dentro da mesma categoria, já que agora ficam
+ * empilhados (ver CategorySection em BacklogBoard.tsx) em vez de cada um ser uma coluna própria. */
+.category-section > * + * {
+  padding-top: 16px;
+  border-top: 1px solid var(--gridline);
 }
